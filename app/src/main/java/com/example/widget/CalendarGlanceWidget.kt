@@ -5,6 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -68,7 +76,6 @@ import com.example.data.repository.CalendarRepository
 import com.example.util.AppLogger
 import com.example.util.CalendarColorMapper
 import com.example.util.CalendarDateFormatter
-import com.example.worker.CalendarSyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,19 +87,45 @@ class CalendarGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = withContext(Dispatchers.IO) {
-            loadWidgetSnapshot(context.applicationContext)
+        val appContext = context.applicationContext
+        val prefsManager = WidgetPreferencesManager.getInstance(appContext)
+        val initialDataRevision = prefsManager.widgetDataRevision.value
+        val initialSnapshot = withContext(Dispatchers.IO) {
+            loadWidgetSnapshot(appContext)
         }
 
         provideContent {
+            val liveDataRevision by prefsManager.widgetDataRevision.collectAsState()
             val glancePrefs = currentState<Preferences>()
             val syncRevision = glancePrefs[KEY_SYNC_REVISION] ?: 0
             val glanceSyncMillis = glancePrefs[KEY_LAST_SYNC_MILLIS] ?: 0L
             val isSyncing = glancePrefs[KEY_IS_SYNCING] ?: false
+
+            var snapshot by remember { mutableStateOf(initialSnapshot) }
+            var loadedDataRevision by remember { mutableLongStateOf(initialDataRevision) }
+            var loadedSyncRevision by remember { mutableIntStateOf(syncRevision) }
+            var loadedSyncMillis by remember { mutableLongStateOf(glanceSyncMillis) }
+
+            LaunchedEffect(liveDataRevision, syncRevision, glanceSyncMillis) {
+                if (liveDataRevision != loadedDataRevision ||
+                    syncRevision != loadedSyncRevision ||
+                    glanceSyncMillis != loadedSyncMillis
+                ) {
+                    val revisionBeforeLoad = prefsManager.widgetDataRevision.value
+                    val refreshed = withContext(Dispatchers.IO) {
+                        loadWidgetSnapshot(appContext)
+                    }
+                    snapshot = refreshed
+                    loadedDataRevision = revisionBeforeLoad
+                    loadedSyncRevision = syncRevision
+                    loadedSyncMillis = glanceSyncMillis
+                }
+            }
+
             val effectiveLastSyncMillis = maxOf(glanceSyncMillis, snapshot.lastSyncMillis)
 
             val m3Schemes = WidgetThemeHelper.resolveMaterial3ColorSchemes(
-                context = context.applicationContext,
+                context = appContext,
                 colorTheme = snapshot.preferences.colorTheme
             )
             GlanceTheme(
@@ -675,7 +708,13 @@ class RefreshCalendarGlanceAction : ActionCallback {
         } catch (e: Exception) {
             AppLogger.w(AppLogger.TAG_WIDGET, "Failed setting Glance syncing state before sync", e)
         }
-        CalendarSyncScheduler.enqueueImmediateSync(appContext, forceRefresh = true)
+
+        // Execute sync immediately in this suspending callback so deleted/updated events
+        // reflect right away without waiting for WorkManager scheduling or OEM battery delays.
+        CalendarAgendaWidgetProvider.performForceSync(
+            context = appContext,
+            forceRefresh = true
+        )
     }
 }
 

@@ -121,6 +121,12 @@ interface EventDao {
     suspend fun deleteEventById(id: String)
 
     /**
+     * Delete all cached instances belonging to a deleted native CalendarContract parent event ID.
+     */
+    @Query("DELETE FROM calendar_events WHERE parentEventId = :parentEventId")
+    suspend fun deleteEventsByParentId(parentEventId: Long): Int
+
+    /**
      * Prune expired / past events older than [cutoffMillis] to keep local widget cache clean and fast.
      */
     @Query("DELETE FROM calendar_events WHERE endMillis < :cutoffMillis")

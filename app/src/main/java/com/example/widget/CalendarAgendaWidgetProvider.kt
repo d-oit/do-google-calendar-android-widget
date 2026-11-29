@@ -69,11 +69,11 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
                         context.getString(R.string.widget_permission_required_toast),
                         Toast.LENGTH_SHORT
                     ).show()
-                    refreshWidgetLayouts(context, isSyncing = false)
+                    refreshWidgetLayouts(context, isSyncing = false, notifyDataChanged = false)
                     return
                 }
                 isWidgetSyncing = true
-                refreshWidgetLayouts(context, isSyncing = true)
+                refreshWidgetLayouts(context, isSyncing = true, notifyDataChanged = false)
                 Toast.makeText(
                     context,
                     context.getString(R.string.widget_refreshing_toast),
@@ -274,7 +274,7 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
             isWidgetSyncing = true
             try {
                 val repo = repositoryOverride ?: resolveRepository(context)
-                repo.syncEvents(forceRefresh = forceRefresh)
+                repo.syncEvents(forceRefresh = forceRefresh, notifyWidgets = false)
                     .onSuccess { count ->
                         AppLogger.d(AppLogger.TAG_WIDGET, "Widget force sync succeeded with $count event(s)")
                     }
@@ -287,21 +287,32 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
                 AppLogger.e(AppLogger.TAG_WIDGET, "Exception in performForceSync", e)
             } finally {
                 isWidgetSyncing = false
-                refreshWidgetLayouts(context, isSyncing = false)
+                WidgetPreferencesManager.getInstance(context.applicationContext).incrementWidgetDataRevision()
+                refreshWidgetLayouts(context, isSyncing = false, notifyDataChanged = true)
                 if (!RuntimeEnvironment.isRunningInTestEnvironment) {
                     GlanceWidgetUpdater.updateAllGlanceWidgets(context.applicationContext)
                 }
             }
         }
 
-        internal fun refreshWidgetLayouts(context: Context, isSyncing: Boolean) {
+        internal fun refreshWidgetLayouts(
+            context: Context,
+            isSyncing: Boolean,
+            notifyDataChanged: Boolean = true
+        ) {
             try {
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(
                     ComponentName(context, CalendarAgendaWidgetProvider::class.java)
                 )
                 for (id in ids) {
-                    updateAppWidget(context, manager, id, isSyncing = isSyncing)
+                    updateAppWidget(
+                        context = context,
+                        appWidgetManager = manager,
+                        appWidgetId = id,
+                        isSyncing = isSyncing,
+                        notifyDataChanged = notifyDataChanged
+                    )
                 }
             } catch (e: Exception) {
                 AppLogger.w(AppLogger.TAG_WIDGET, "Failed to refresh widget layouts", e)
@@ -313,7 +324,8 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
             options: Bundle? = null,
-            isSyncing: Boolean? = null
+            isSyncing: Boolean? = null,
+            notifyDataChanged: Boolean = true
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_calendar_agenda)
             val prefsManager = WidgetPreferencesManager.getInstance(context)
@@ -457,9 +469,11 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_date_title, openAppPendingIntent)
             views.setOnClickPendingIntent(R.id.widget_app_icon, openAppPendingIntent)
 
-            // Push widget layout update first, then notify list view data
+            // Push widget layout update first, then notify list view data when requested
             appWidgetManager.updateAppWidget(appWidgetId, views)
-            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_agenda_list)
+            if (notifyDataChanged) {
+                appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_agenda_list)
+            }
         }
     }
 }

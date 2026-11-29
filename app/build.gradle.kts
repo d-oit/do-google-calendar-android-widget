@@ -18,12 +18,33 @@ val versionProps = Properties().apply {
   }
 }
 val appVersionMajor = versionProps.getProperty("VERSION_MAJOR", "0").trim().toInt()
-val appVersionMinor = versionProps.getProperty("VERSION_MINOR", "1").trim().toInt()
+val appVersionMinor = versionProps.getProperty("VERSION_MINOR", "2").trim().toInt()
 val appVersionPatch = versionProps.getProperty("VERSION_PATCH", "0").trim().toInt()
+val appVersionPreRelease = versionProps.getProperty("VERSION_PRERELEASE", "").trim()
 val appVersionCode = versionProps.getProperty("VERSION_CODE", "1").trim().toInt()
-val appVersionName = "$appVersionMajor.$appVersionMinor.$appVersionPatch"
-val appGithubRepository = versionProps.getProperty("GITHUB_REPOSITORY", "")
-  .trim()
+
+require(appVersionMajor >= 0 && appVersionMinor >= 0 && appVersionPatch >= 0) {
+  "Invalid SemVer components in version.properties: $appVersionMajor.$appVersionMinor.$appVersionPatch"
+}
+require(appVersionCode >= 1) {
+  "VERSION_CODE in version.properties must be a positive integer (got $appVersionCode)"
+}
+require(appVersionPreRelease.isEmpty() || Regex("^[0-9A-Za-z.-]+$").matches(appVersionPreRelease)) {
+  "Invalid VERSION_PRERELEASE in version.properties: $appVersionPreRelease"
+}
+
+val appVersionName = if (appVersionPreRelease.isEmpty()) {
+  "$appVersionMajor.$appVersionMinor.$appVersionPatch"
+} else {
+  "$appVersionMajor.$appVersionMinor.$appVersionPatch-$appVersionPreRelease"
+}
+
+val rawGithubRepository = versionProps.getProperty("GITHUB_REPOSITORY", "").trim()
+  .ifEmpty { System.getenv("GITHUB_REPOSITORY")?.trim().orEmpty() }
+val appGithubRepository = rawGithubRepository
+  .replace("\\", "\\\\")
+  .replace("\"", "\\\"")
+val escapedPreRelease = appVersionPreRelease
   .replace("\\", "\\\\")
   .replace("\"", "\\\"")
 
@@ -37,6 +58,7 @@ android {
     targetSdk = 36
     versionCode = appVersionCode
     versionName = appVersionName
+    buildConfigField("String", "VERSION_PRERELEASE", "\"$escapedPreRelease\"")
     buildConfigField("String", "GITHUB_REPOSITORY", "\"$appGithubRepository\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

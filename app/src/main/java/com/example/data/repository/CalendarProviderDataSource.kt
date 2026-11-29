@@ -125,7 +125,9 @@ internal class CalendarProviderDataSource(
                 CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
                 CalendarContract.Instances.CALENDAR_ID,
                 CalendarContract.Instances.RRULE,
-                CalendarContract.Instances.EVENT_TIMEZONE
+                CalendarContract.Instances.EVENT_TIMEZONE,
+                CalendarContract.Events.DELETED,
+                CalendarContract.Instances.STATUS
             )
 
             val coreProjection = arrayOf(
@@ -142,20 +144,28 @@ internal class CalendarProviderDataSource(
                 CalendarContract.Instances.RRULE
             )
 
-            var selection: String? = null
+            val activeEventFilter =
+                "${CalendarContract.Events.DELETED} = 0 AND (${CalendarContract.Instances.STATUS} IS NULL OR ${CalendarContract.Instances.STATUS} != ${CalendarContract.Events.STATUS_CANCELED})"
+
+            val fullSelection: String
+            var coreSelection: String? = null
             var selectionArgs: Array<String>? = null
 
             if (!calendarIds.isNullOrEmpty()) {
                 val placeholders = calendarIds.joinToString(",") { "?" }
-                selection = "${CalendarContract.Instances.CALENDAR_ID} IN ($placeholders)"
+                val calClause = "${CalendarContract.Instances.CALENDAR_ID} IN ($placeholders)"
+                fullSelection = "$activeEventFilter AND $calClause"
+                coreSelection = calClause
                 selectionArgs = calendarIds.map { it.toString() }.toTypedArray()
+            } else {
+                fullSelection = activeEventFilter
             }
 
             val cursor = try {
                 context.contentResolver.query(
                     uri,
                     fullProjection,
-                    selection,
+                    fullSelection,
                     selectionArgs,
                     "${CalendarContract.Instances.BEGIN} ASC"
                 )
@@ -164,7 +174,7 @@ internal class CalendarProviderDataSource(
                 context.contentResolver.query(
                     uri,
                     coreProjection,
-                    selection,
+                    coreSelection,
                     selectionArgs,
                     "${CalendarContract.Instances.BEGIN} ASC"
                 )
@@ -173,7 +183,7 @@ internal class CalendarProviderDataSource(
                 context.contentResolver.query(
                     uri,
                     coreProjection,
-                    selection,
+                    coreSelection,
                     selectionArgs,
                     "${CalendarContract.Instances.BEGIN} ASC"
                 )
@@ -194,8 +204,16 @@ internal class CalendarProviderDataSource(
                 val calNameIndex = c.getColumnIndex(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
                 val calIdIndex = c.getColumnIndex(CalendarContract.Instances.CALENDAR_ID)
                 val rruleIndex = c.getColumnIndex(CalendarContract.Instances.RRULE)
+                val deletedIndex = c.getColumnIndex(CalendarContract.Events.DELETED)
+                val statusIndex = c.getColumnIndex(CalendarContract.Instances.STATUS)
 
                 while (c.moveToNext()) {
+                    val isDeleted = deletedIndex != -1 && !c.isNull(deletedIndex) && c.getInt(deletedIndex) != 0
+                    val eventStatus = if (statusIndex != -1 && !c.isNull(statusIndex)) c.getInt(statusIndex) else null
+                    if (isDeleted || eventStatus == CalendarContract.Events.STATUS_CANCELED) {
+                        continue
+                    }
+
                     val eventIdLong = if (idIndex != -1 && !c.isNull(idIndex)) c.getLong(idIndex) else null
                     val eventIdStr = eventIdLong?.toString() ?: ""
                     val title = if (titleIndex != -1) c.getString(titleIndex) ?: "(No title)" else "(No title)"
@@ -278,7 +296,9 @@ internal class CalendarProviderDataSource(
                 CalendarContract.Events.EVENT_COLOR_KEY,
                 CalendarContract.Events.CALENDAR_DISPLAY_NAME,
                 CalendarContract.Events.CALENDAR_ID,
-                CalendarContract.Events.RRULE
+                CalendarContract.Events.RRULE,
+                CalendarContract.Events.DELETED,
+                CalendarContract.Events.STATUS
             )
 
             val coreProjection = arrayOf(
@@ -295,14 +315,21 @@ internal class CalendarProviderDataSource(
                 CalendarContract.Events.RRULE
             )
 
-            val selectionBuilder = StringBuilder(
-                "${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.DTSTART} <= ? AND (${CalendarContract.Events.DTEND} >= ? OR (${CalendarContract.Events.DTEND} IS NULL AND ${CalendarContract.Events.DTSTART} >= ?))"
+            val rangeClause =
+                "${CalendarContract.Events.DTSTART} <= ? AND (${CalendarContract.Events.DTEND} >= ? OR (${CalendarContract.Events.DTEND} IS NULL AND ${CalendarContract.Events.DTSTART} >= ?))"
+            val fullSelectionBuilder = StringBuilder(
+                "${CalendarContract.Events.DELETED} = 0 AND (${CalendarContract.Events.STATUS} IS NULL OR ${CalendarContract.Events.STATUS} != ${CalendarContract.Events.STATUS_CANCELED}) AND $rangeClause"
+            )
+            val coreSelectionBuilder = StringBuilder(
+                "${CalendarContract.Events.DELETED} = 0 AND $rangeClause"
             )
             val argsList = mutableListOf(endMillis.toString(), startMillis.toString(), startMillis.toString())
 
             if (!calendarIds.isNullOrEmpty()) {
                 val placeholders = calendarIds.joinToString(",") { "?" }
-                selectionBuilder.append(" AND ${CalendarContract.Events.CALENDAR_ID} IN ($placeholders)")
+                val calClause = " AND ${CalendarContract.Events.CALENDAR_ID} IN ($placeholders)"
+                fullSelectionBuilder.append(calClause)
+                coreSelectionBuilder.append(calClause)
                 calendarIds.forEach { argsList.add(it.toString()) }
             }
 
@@ -310,7 +337,7 @@ internal class CalendarProviderDataSource(
                 context.contentResolver.query(
                     CalendarContract.Events.CONTENT_URI,
                     fullProjection,
-                    selectionBuilder.toString(),
+                    fullSelectionBuilder.toString(),
                     argsList.toTypedArray(),
                     "${CalendarContract.Events.DTSTART} ASC"
                 )
@@ -319,7 +346,7 @@ internal class CalendarProviderDataSource(
                 context.contentResolver.query(
                     CalendarContract.Events.CONTENT_URI,
                     coreProjection,
-                    selectionBuilder.toString(),
+                    coreSelectionBuilder.toString(),
                     argsList.toTypedArray(),
                     "${CalendarContract.Events.DTSTART} ASC"
                 )
@@ -328,7 +355,7 @@ internal class CalendarProviderDataSource(
                 context.contentResolver.query(
                     CalendarContract.Events.CONTENT_URI,
                     coreProjection,
-                    selectionBuilder.toString(),
+                    coreSelectionBuilder.toString(),
                     argsList.toTypedArray(),
                     "${CalendarContract.Events.DTSTART} ASC"
                 )
@@ -349,8 +376,16 @@ internal class CalendarProviderDataSource(
                 val calNameIdx = c.getColumnIndex(CalendarContract.Events.CALENDAR_DISPLAY_NAME)
                 val calIdIdx = c.getColumnIndex(CalendarContract.Events.CALENDAR_ID)
                 val rruleIdx = c.getColumnIndex(CalendarContract.Events.RRULE)
+                val deletedIdx = c.getColumnIndex(CalendarContract.Events.DELETED)
+                val statusIdx = c.getColumnIndex(CalendarContract.Events.STATUS)
 
                 while (c.moveToNext()) {
+                    val isDeleted = deletedIdx != -1 && !c.isNull(deletedIdx) && c.getInt(deletedIdx) != 0
+                    val eventStatus = if (statusIdx != -1 && !c.isNull(statusIdx)) c.getInt(statusIdx) else null
+                    if (isDeleted || eventStatus == CalendarContract.Events.STATUS_CANCELED) {
+                        continue
+                    }
+
                     val id = c.getLong(idIdx)
                     val title = if (titleIdx != -1) c.getString(titleIdx) ?: "(No title)" else "(No title)"
                     val desc = if (descIdx != -1) c.getString(descIdx) else null

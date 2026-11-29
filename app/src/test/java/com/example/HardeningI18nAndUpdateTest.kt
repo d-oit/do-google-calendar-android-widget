@@ -229,6 +229,9 @@ class HardeningI18nAndUpdateTest {
     fun `app_update_checker_validates_semver_https_allowlist_and_states`() = runBlocking {
         assertTrue(SemVer.parse("0.2.0")!! > SemVer.parse("0.1.0")!!)
         assertTrue(SemVer.parse("1.0.0")!! > SemVer.parse("1.0.0-rc.1")!!)
+        assertTrue(SemVer.parse("0.2.0-rc.10")!! > SemVer.parse("0.2.0-rc.2")!!)
+        assertTrue(SemVer.parse("0.2.0-beta.1")!! > SemVer.parse("0.2.0-alpha.9")!!)
+        assertTrue(SemVer.parse("0.2.0")!! > SemVer.parse("0.2.0-rc.10")!!)
         assertNull(SemVer.parse("not-a-version"))
 
         // 1. Blank or placeholder slug returns NotConfigured without hitting network

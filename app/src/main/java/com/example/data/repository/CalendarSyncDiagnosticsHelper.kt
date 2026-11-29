@@ -311,5 +311,32 @@ class CalendarSyncDiagnosticsHelper(
         )
     }
 
+    /**
+     * Requests a lightweight expedited Android Calendar sync for non-local accounts
+     * so remote additions/deletions from Google Calendar web or other devices propagate promptly.
+     */
+    fun requestOsSyncForCalendars(calendars: List<CalendarAccountInfo>): Int {
+        val uniqueAccounts = calendars
+            .filter { it.accountName.isNotBlank() && it.accountType.isNotBlank() && it.accountType != CalendarContract.ACCOUNT_TYPE_LOCAL }
+            .distinctBy { "${it.accountType}::${it.accountName}" }
+
+        var syncRequestedCount = 0
+        uniqueAccounts.forEach { cal ->
+            val account = Account(cal.accountName, cal.accountType)
+            val safeAccount = LogSanitizer.redactEmail(cal.accountName)
+            try {
+                val extras = Bundle().apply {
+                    putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                    putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+                }
+                ContentResolver.requestSync(account, CalendarContract.AUTHORITY, extras)
+                syncRequestedCount++
+            } catch (e: Exception) {
+                AppLogger.d(AppLogger.TAG_SYNC, "Skipping OS sync request for $safeAccount: ${e.message}")
+            }
+        }
+        return syncRequestedCount
+    }
+
     fun getDiagnosticWindowDays(): Int = DIAGNOSTIC_WINDOW_DAYS
 }

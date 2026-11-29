@@ -21,6 +21,7 @@ import com.example.data.pref.WidgetPreferencesManager
 import com.example.util.AppLogger
 import com.example.util.CalendarColorMapper
 import com.example.util.CalendarDateFormatter
+import com.example.util.RuntimeEnvironment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -163,7 +164,7 @@ class CalendarRepository(
             return filterEventsForPreferences(cached, prefs, now)
         }
 
-        if (checkCalendarPermission()) {
+        if (preferencesManager.getLastSuccessfulSyncMillis() == 0L && checkCalendarPermission()) {
             val deviceEvents = fetchAllDeviceCalendarEvents(maxOf(prefs.daysHorizon, 30))
             if (deviceEvents.isNotEmpty()) {
                 val formatted = prepareDayHeaders(deviceEvents)
@@ -183,7 +184,10 @@ class CalendarRepository(
      * ZERO API KEYS NEEDED — uses native CalendarContract with Android login credentials.
      * ZERO MOCKUP DATA — purges any legacy test relics once per process.
      */
-    suspend fun syncEvents(forceRefresh: Boolean = false): OperationResult<Int> = withContext(Dispatchers.IO) {
+    suspend fun syncEvents(
+        forceRefresh: Boolean = false,
+        notifyWidgets: Boolean = true
+    ): OperationResult<Int> = withContext(Dispatchers.IO) {
         _isSyncing.value = true
         updatePermissionState(refreshCalendars = false)
         purgeLegacySeedEventsOnce()
@@ -211,6 +215,9 @@ class CalendarRepository(
 
             _lastQueryError = null
             val cals = queryAvailableCalendars()
+            if (forceRefresh && cals.isNotEmpty() && !RuntimeEnvironment.isRunningInTestEnvironment) {
+                diagnosticsHelper.requestOsSyncForCalendars(cals)
+            }
             val prefs = preferencesManager.getPreferences()
             val fetchHorizon = maxOf(prefs.daysHorizon, 30)
             val realEvents = fetchAllDeviceCalendarEvents(fetchHorizon)
@@ -251,7 +258,11 @@ class CalendarRepository(
             )
         } finally {
             _isSyncing.value = false
-            preferencesManager.notifyWidgetsChanged(debounced = false)
+            if (notifyWidgets) {
+                preferencesManager.notifyWidgetsChanged(debounced = false)
+            } else {
+                preferencesManager.incrementWidgetDataRevision()
+            }
         }
     }
 
@@ -494,16 +505,34 @@ class CalendarRepository(
         try {
             val existing = eventDao.getEventById(id)
             val rawId = existing?.parentEventId ?: parseParentEventId(id)
-            if (rawId != null && checkWriteCalendarPermission()) {
+            if (rawId != null) {
+                if (!checkWriteCalendarPermission()) {
+                    AppLogger.w(AppLogger.TAG_REPO, "Cannot delete synced event id=$id without WRITE_CALENDAR")
+                    return@withContext OperationResult.Failure(
+                        AppError.PermissionDenied(
+                            permission = Manifest.permission.WRITE_CALENDAR,
+                            message = context.getString(R.string.error_calendar_permission_required)
+                        )
+                    )
+                }
                 eventWriter.deleteEvent(rawId)
+                eventDao.deleteEventsByParentId(rawId)
             }
             eventDao.deleteEventById(id)
             recomputeDayHeaders()
             preferencesManager.notifyWidgetsChanged(debounced = false)
-            AppLogger.d(AppLogger.TAG_REPO, "Deleted event id=$id")
+            AppLogger.d(AppLogger.TAG_REPO, "Deleted event id=$id (parentEventId=$rawId)")
             OperationResult.Success(Unit)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: SecurityException) {
+            AppLogger.w(AppLogger.TAG_REPO, "SecurityException deleting event id=$id", e)
+            OperationResult.Failure(
+                AppError.PermissionDenied(
+                    permission = Manifest.permission.WRITE_CALENDAR,
+                    message = context.getString(R.string.error_calendar_permission_required)
+                )
+            )
         } catch (e: Exception) {
             AppLogger.e(AppLogger.TAG_REPO, "Failed deleting event id=$id", e)
             OperationResult.Failure(

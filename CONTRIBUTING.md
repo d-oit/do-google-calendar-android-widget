@@ -45,7 +45,9 @@ gradle :app:compileReleaseKotlin
 
 ## Branching & Commit Conventions
 
-- Branch from `main` using descriptive names (`feat/...`, `fix/...`, `docs/...`, `chore/...`).
+- Follow **Trunk-Based Development**: keep `main` always releasable and merge short-lived branches (`feat/...`, `fix/...`, `docs/...`, `chore/...`) via pull request.
+- Use `hotfix/<x.y.z>` branches only when patching an already-tagged production release, then merge or cherry-pick the fix back into `main`.
 - Follow Conventional Commits where practical (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`).
 - Update `CHANGELOG.md` under `## [Unreleased]` for user-visible changes.
 - Complete the checklist in `.github/PULL_REQUEST_TEMPLATE.md` when opening a pull request.
+- For cutting releases, follow `docs/RELEASE.md` and `scripts/bump-version.sh`.

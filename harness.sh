@@ -68,16 +68,30 @@ echo -e "${GREEN}✓ All core and release governance files present.${NC}"
 # 2. Static Safety & Quality Gates
 echo -e "\n${YELLOW}[2/4] Running static safety, versioning & logging checks...${NC}"
 
-# Validate version.properties SemVer fields
+# Validate version.properties SemVer fields and CHANGELOG.md parity
 VERSION_MAJOR=$(grep -E '^VERSION_MAJOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
 VERSION_MINOR=$(grep -E '^VERSION_MINOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
 VERSION_PATCH=$(grep -E '^VERSION_PATCH=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+VERSION_PRERELEASE=$(grep -E '^VERSION_PRERELEASE=' version.properties | cut -d'=' -f2- | tr -d '[:space:]' || true)
 VERSION_CODE=$(grep -E '^VERSION_CODE=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
 if ! [[ "$VERSION_MAJOR" =~ ^[0-9]+$ && "$VERSION_MINOR" =~ ^[0-9]+$ && "$VERSION_PATCH" =~ ^[0-9]+$ && "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
     echo -e "${RED}ERROR: Invalid version.properties values (got ${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH} code=${VERSION_CODE})${NC}"
     exit 1
 fi
-echo -e "${GREEN}✓ Version metadata valid: v${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH} (versionCode=${VERSION_CODE}).${NC}"
+if [ -n "$VERSION_PRERELEASE" ] && ! [[ "$VERSION_PRERELEASE" =~ ^[0-9A-Za-z.-]+$ ]]; then
+    echo -e "${RED}ERROR: Invalid VERSION_PRERELEASE in version.properties: ${VERSION_PRERELEASE}${NC}"
+    exit 1
+fi
+BASE_SEMVER="${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}"
+FULL_SEMVER="$BASE_SEMVER"
+if [ -n "$VERSION_PRERELEASE" ]; then
+    FULL_SEMVER="${BASE_SEMVER}-${VERSION_PRERELEASE}"
+fi
+if ! grep -Eq "^## \[(${FULL_SEMVER}|${BASE_SEMVER})\]" CHANGELOG.md; then
+    echo -e "${RED}ERROR: CHANGELOG.md is missing a release heading for [${FULL_SEMVER}] or [${BASE_SEMVER}]${NC}"
+    exit 1
+fi
+echo -e "${GREEN}✓ Version metadata & CHANGELOG parity valid: v${FULL_SEMVER} (versionCode=${VERSION_CODE}).${NC}"
 
 MOCK_MATCHES=$(grep -rn --exclude-dir=.gradle --exclude-dir=build --exclude-dir=.git --exclude="tasks.md" --exclude="product.md" --exclude="AGENTS.md" --exclude="implementation_plan.md" --exclude="harness.sh" --exclude="TESTING.md" "generateSeedEvents" . || true)
 if [ -n "$MOCK_MATCHES" ]; then

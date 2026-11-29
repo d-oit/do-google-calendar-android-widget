@@ -2,6 +2,7 @@ package com.example.widget
 
 import android.content.Context
 import android.content.Intent
+import android.os.Binder
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -38,6 +39,7 @@ class CalendarAgendaViewsFactory(
 
     private fun loadEvents() {
         synchronized(loadLock) {
+            val identityToken = Binder.clearCallingIdentity()
             try {
                 val prefs = WidgetPreferencesManager.getInstance(context).getPreferences()
                 val now = System.currentTimeMillis()
@@ -59,6 +61,8 @@ class CalendarAgendaViewsFactory(
             } catch (e: Exception) {
                 AppLogger.e(AppLogger.TAG_WIDGET, "Failed to load events in CalendarAgendaViewsFactory", e)
                 events = emptyList()
+            } finally {
+                Binder.restoreCallingIdentity(identityToken)
             }
         }
     }

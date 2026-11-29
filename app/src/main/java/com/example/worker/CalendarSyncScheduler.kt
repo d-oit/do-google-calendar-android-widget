@@ -58,12 +58,16 @@ object CalendarSyncScheduler {
             .addTag(TAG_CALENDAR_SYNC)
             .build()
 
+        val policy = if (forceRefresh) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             UNIQUE_IMMEDIATE_SYNC_WORK,
-            ExistingWorkPolicy.KEEP,
+            policy,
             request
         )
-        AppLogger.d(AppLogger.TAG_SYNC, "Enqueued immediate CalendarSyncWorker (forceRefresh=$forceRefresh)")
+        AppLogger.d(
+            AppLogger.TAG_SYNC,
+            "Enqueued immediate CalendarSyncWorker (forceRefresh=$forceRefresh, policy=$policy)"
+        )
     }
 
     fun cancelPeriodicSync(context: Context) {

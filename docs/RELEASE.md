@@ -1,35 +1,46 @@
 # Release Management Playbook
 
-This document defines the standardized GitHub release lifecycle for **d.o.it Agenda Widget**, starting from version **0.1.0**.
+This document defines the standardized Android & GitHub release lifecycle for **d.o.it Agenda Widget**, using **Trunk-Based Development on `main`**, strict monotonic Android `versionCode` management, and **Draft GitHub Releases** with SHA-256 checksums and build provenance attestations.
 
 ---
 
-## 1. Versioning Policy (SemVer 2.0.0)
+## 1. Versioning Policy (SemVer 2.0.0 + Monotonic Android `versionCode`)
 
 Version metadata is managed in a single source of truth at the repository root: `version.properties`.
 
 ```properties
 VERSION_MAJOR=0
-VERSION_MINOR=1
+VERSION_MINOR=2
 VERSION_PATCH=0
-VERSION_CODE=1
-GITHUB_REPOSITORY=owner/repo
+VERSION_PRERELEASE=
+VERSION_CODE=2
+GITHUB_REPOSITORY=
 ```
 
-- **Pre-1.0 (`0.x.y`)**: Initial stabilization and feature iteration (`0.1.0`, `0.2.0`, `0.2.1`).
+- **Pre-1.0 (`0.x.y`)**: Feature iteration and stabilization (`0.1.0`, `0.2.0`, `0.2.1`).
 - **Production (`1.0.0+`)**:
   - `MAJOR`: Incompatible behavioral or storage changes.
   - `MINOR`: Backwards-compatible features or widget capabilities.
   - `PATCH`: Backwards-compatible bug fixes and reliability patches.
-- **`VERSION_CODE`**: Strictly monotonically increasing integer (`1`, `2`, `3`, ...) required by Android and Google Play for every uploaded build.
-- **`GITHUB_REPOSITORY`**: Optional `owner/repo` slug embedded into `BuildConfig.GITHUB_REPOSITORY` for the user-initiated HTTPS **Check for Updates** button in the in-app About sheet. Leave empty if no public repository is configured yet.
-- **Git Tag Format**: `v<MAJOR>.<MINOR>.<PATCH>` (or pre-release `v<MAJOR>.<MINOR>.<PATCH>-rc.1`).
+- **`VERSION_PRERELEASE`**: Optional SemVer pre-release suffix (e.g., `rc.1`, `beta.2`). Leave empty for stable releases.
+- **`VERSION_CODE`**: Strictly monotonically increasing positive integer (`1`, `2`, `3`, ...) required by Android and Google Play for every uploaded build—including pre-releases and hotfixes.
+- **`GITHUB_REPOSITORY`**: Optional `owner/repo` slug embedded into `BuildConfig.GITHUB_REPOSITORY` for the user-initiated HTTPS **Check for Updates** button in the in-app About sheet. Leave blank locally if desired; GitHub Actions release builds automatically inject `${{ github.repository }}`.
+- **Git Tag Format**: Annotated tags `v<MAJOR>.<MINOR>.<PATCH>` (or pre-release `v<MAJOR>.<MINOR>.<PATCH>-rc.1`).
 
-The Release workflow enforces strict parity between the Git tag and `version.properties` so mismatched artifacts can never be published. Release builds enable R8 code minification (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`), and signed releases archive `agenda-widget-<version>-mapping.txt` for crash deobfuscation.
+The Release workflow enforces strict parity across the Git tag, `version.properties`, and `CHANGELOG.md`, and verifies that tag pushes come from `main` or a `hotfix/*` branch. Release builds enable R8 code minification (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`), and signed releases archive `agenda-widget-<version>-mapping.txt` for crash deobfuscation.
 
 ---
 
-## 2. Signing & GitHub Secrets Setup
+## 2. Branching & Trunk-Based Release Strategy
+
+- **`main` (Trunk)**: Always releasable; protected by CI (`ci.yml`), CodeQL (`security.yml`), and PR review.
+- **Short-lived feature/fix branches**: `feat/<topic>`, `fix/<topic>`, `docs/<topic>`, `chore/<topic>` merged into `main` via pull request.
+- **Release Cuts**: Cut directly from a verified green commit on `main` by bumping `version.properties`, promoting `CHANGELOG.md`, and pushing an annotated tag (`v0.2.0`).
+- **Hotfix Branches (`hotfix/<x.y.z>`)**: Branched directly from the affected release tag when an urgent production patch cannot wait for trunk changes. Once tagged and released, cherry-pick or merge the hotfix commit back into `main`.
+
+---
+
+## 3. Signing & GitHub Secrets Setup
 
 `app/build.gradle.kts` reads release signing credentials from environment variables (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`) with key alias `upload`.
 
@@ -43,70 +54,87 @@ To enable **Signed Release APK & AAB** builds in GitHub Actions, configure these
 
 ### Graceful Fallback Mode
 If the three signing secrets above are not yet configured, the release pipeline does **not** fail; instead it:
-1. Emits a clear warning in the workflow logs and release notes.
+1. Emits a prominent warning in workflow logs and the Draft Release notes.
 2. Builds a verified Debug APK (`agenda-widget-<version>-debug-fallback.apk`) using the repository's base64 debug keystore.
-3. Attaches the fallback APK and SHA-256 checksums to the GitHub Release so testing and early distribution work immediately on `v0.1.0`.
+3. Attaches the fallback APK, SHA-256 checksums, and build provenance attestation to the Draft GitHub Release so reviewers can inspect before publishing.
 
 > [!IMPORTANT]
 > Never commit production `.jks` / `.keystore` files or raw passwords to Git. Temporary decoded keystores in GitHub Actions are stored in `$RUNNER_TEMP` and deleted in an `if: always()` cleanup step.
 
 ---
 
-## 3. Step-by-Step Release Process
+## 4. Step-by-Step Release Process
 
-### Step 1: Prepare the Release Commit
-1. Bump `version.properties` (and optionally insert a dated changelog heading) using the helper script:
-   ```bash
-   # Preview next patch/minor/major bump
-   bash scripts/bump-version.sh patch --dry-run
+### Step 1: Prepare & Cut the Release Locally
+Use `scripts/bump-version.sh` to manage SemVer bumps, monotonic `VERSION_CODE`, `CHANGELOG.md` promotion, and optional commit/tag creation:
 
-   # Apply bump and roll CHANGELOG.md section
-   bash scripts/bump-version.sh patch --update-changelog
-   ```
-2. Review `CHANGELOG.md` to ensure all completed items are documented under the new version heading.
-3. Run local verification:
-   ```bash
-   bash harness.sh
-   gradle :app:jacocoDebugUnitTestReport :app:compileReleaseKotlin
-   ```
-4. Merge the release preparation PR into `main` after all CI checks are green.
+```bash
+# Preview next minor/patch/major/prerelease bump without editing files
+bash scripts/bump-version.sh minor --update-changelog --dry-run
 
-### Step 2: Execute QA Test Plan
-1. Open a **Release QA Test Plan** issue on GitHub (`.github/ISSUE_TEMPLATE/qa_test_plan.yml`) targeting the release commit SHA.
-2. Complete all automated and manual smoke checks and verify zero open P0/P1 blockers.
+# Apply minor bump and promote CHANGELOG.md [Unreleased] entries into [X.Y.Z]
+bash scripts/bump-version.sh minor --update-changelog
 
-### Step 3: Optional Dry-Run Verification
-1. Open **Actions → Android Release Pipeline → Run workflow**.
-2. Set `tag_name` to `v0.1.0` and `dry_run` to `true`.
-3. Inspect the generated artifacts, JaCoCo coverage report, Lint report, and `checksums-sha256.txt` without publishing a public release.
+# Pre-release candidate workflow (increments VERSION_CODE every time)
+bash scripts/bump-version.sh prerelease --label rc
+bash scripts/bump-version.sh promote --update-changelog
 
-### Step 4: Cut & Publish the Release
-Choose either supported trigger:
+# Optional: bump, promote changelog, commit, and create annotated tag on main or hotfix/*
+bash scripts/bump-version.sh patch --update-changelog --tag
+```
 
-- **Option A — Tag Push (Standard)**:
+### Step 2: Run Full Local Verification
+```bash
+bash harness.sh
+gradle :app:jacocoDebugUnitTestReport :app:compileReleaseKotlin
+```
+
+### Step 3: Push Tag & Trigger the Draft Release Pipeline
+Choose either trigger:
+
+- **Option A — Annotated Tag Push (Standard Trunk Flow)**:
   ```bash
   git checkout main
   git pull origin main
-  git tag -a v0.1.0 -m "Release v0.1.0"
-  git push origin v0.1.0
+  git tag -a v0.2.0 -m "Release v0.2.0 (versionCode 2)"
+  git push origin v0.2.0
   ```
-- **Option B — Manual Workflow Dispatch**:
-  - Go to **Actions → Android Release Pipeline → Run workflow**.
-  - Provide `tag_name` (e.g. `v0.1.0`), toggle `prerelease` if needed, leave `dry_run` unchecked, and click **Run workflow**.
+- **Option B — Manual Workflow Dispatch (Dry-Run or Publish)**:
+  - Open **Actions → Android Release Pipeline → Run workflow**.
+  - Set `tag_name` (e.g. `v0.2.0`).
+  - Use `dry_run: true` to validate builds, coverage, lint, and checksums without creating a Draft Release.
+  - Leave `publish_immediately: false` (default) to create a **Draft GitHub Release** for final inspection.
+
+### Step 4: Draft Release Review Checklist & Publish
+Before clicking **Publish release** on the generated Draft Release:
+1. Confirm **Version Name**, **`versionCode`**, and **Signing Mode** (`signed-release` vs `debug-fallback`) in the Release Audit Summary.
+2. Verify all expected artifacts (`*.apk`, `*.aab`, `*-mapping.txt`, `checksums-sha256.txt`) are attached.
+3. Confirm the **Build Provenance Attestation** link succeeded in the workflow summary.
+4. Complete the **Release QA Test Plan** issue (`.github/ISSUE_TEMPLATE/qa_test_plan.yml`) with zero P0/P1 blockers.
+5. Click **Publish release** in GitHub Releases (only published non-draft releases are served by `/releases/latest` to the in-app update checker).
 
 ---
 
-## 4. Verifying Published Artifacts
+## 5. Verifying Published Artifacts
 
-Every GitHub Release attaches `checksums-sha256.txt`. Consumers and QA reviewers can verify downloaded binaries locally:
+Every GitHub Release includes `checksums-sha256.txt` and SLSA/GitHub OIDC Build Provenance Attestations. Consumers and QA reviewers can verify downloaded binaries locally:
 
 ```bash
+# 1. Verify SHA-256 digest integrity
 sha256sum -c checksums-sha256.txt
+
+# 2. Verify GitHub Actions build provenance attestation (requires GitHub CLI)
+gh attestation verify agenda-widget-0.2.0-release.apk --repo <owner>/<repo>
 ```
 
 ---
 
-## 5. Hotfix & Rollback Procedure
+## 6. Hotfix & Rollback Procedure
 
-- **Hotfix**: Branch from the affected tag (`git checkout -b hotfix/0.1.1 v0.1.0`), fix the defect with a regression test, increment `VERSION_PATCH` and `VERSION_CODE` in `version.properties`, update `CHANGELOG.md`, merge to `main`, and tag `v0.1.1`.
-- **Rollback**: Mark a defective GitHub Release as a pre-release or remove faulty binaries with an advisory note, then ship a forward-fix patch release (`VERSION_CODE` must always move forward for Android upgrades).
+- **Hotfix**:
+  1. Branch from the affected tag: `git checkout -b hotfix/0.2.1 v0.2.0`
+  2. Implement the fix with a regression unit/Robolectric test.
+  3. Bump patch version & promote changelog: `bash scripts/bump-version.sh patch --update-changelog --tag`
+  4. Push the hotfix branch and tag (`git push origin hotfix/0.2.1 && git push origin v0.2.1`).
+  5. Review and publish the resulting Draft Release, then merge or cherry-pick the fix back into `main`.
+- **Rollback**: Mark a defective GitHub Release as a pre-release or add an advisory notice, then ship a forward-fix patch release (`VERSION_CODE` must always strictly increase for Android upgrades).

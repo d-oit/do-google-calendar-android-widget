@@ -185,12 +185,18 @@ internal class CalendarEventWriter(
         }
     }
 
-    fun deleteEvent(parentEventId: Long) {
-        try {
+    fun deleteEvent(parentEventId: Long): Int {
+        return try {
             val deleteUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, parentEventId)
-            context.contentResolver.delete(deleteUri, null, null)
+            val deletedRows = context.contentResolver.delete(deleteUri, null, null)
+            AppLogger.d(AppLogger.TAG_REPO, "Deleted parentEventId=$parentEventId from CalendarContract (rows=$deletedRows)")
+            deletedRows
+        } catch (e: SecurityException) {
+            AppLogger.w(AppLogger.TAG_REPO, "WRITE_CALENDAR denied deleting event id=$parentEventId", e)
+            throw e
         } catch (e: Exception) {
             AppLogger.w(AppLogger.TAG_REPO, "Failed deleting event id=$parentEventId from CalendarContract", e)
+            0
         }
     }
 }

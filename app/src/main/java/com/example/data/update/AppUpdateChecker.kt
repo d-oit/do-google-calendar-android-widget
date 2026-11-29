@@ -26,8 +26,28 @@ data class SemVer(
             preRelease == null && other.preRelease == null -> 0
             preRelease == null -> 1 // stable > pre-release
             other.preRelease == null -> -1
-            else -> preRelease.compareTo(other.preRelease)
+            else -> comparePreRelease(preRelease, other.preRelease)
         }
+    }
+
+    private fun comparePreRelease(left: String, right: String): Int {
+        val leftParts = left.split('.')
+        val rightParts = right.split('.')
+        val minLen = minOf(leftParts.size, rightParts.size)
+        for (i in 0 until minLen) {
+            val l = leftParts[i]
+            val r = rightParts[i]
+            if (l == r) continue
+            val lNum = l.toLongOrNull()
+            val rNum = r.toLongOrNull()
+            return when {
+                lNum != null && rNum != null -> lNum.compareTo(rNum)
+                lNum != null -> -1 // numeric identifiers always have lower precedence than non-numeric
+                rNum != null -> 1
+                else -> l.compareTo(r)
+            }
+        }
+        return leftParts.size.compareTo(rightParts.size)
     }
 
     override fun toString(): String =

@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class WidgetColorTheme(
@@ -119,7 +120,19 @@ class WidgetPreferencesManager(private val context: Context) {
     private val _lastSuccessfulSyncMillis = MutableStateFlow(loadLastSuccessfulSyncMillis())
     val lastSuccessfulSyncMillis = _lastSuccessfulSyncMillis.asStateFlow()
 
+    private val _widgetDataRevision = MutableStateFlow(0L)
+    val widgetDataRevision = _widgetDataRevision.asStateFlow()
+
     fun getPreferences(): WidgetPreferences = _preferencesFlow.value
+
+    fun incrementWidgetDataRevision(): Long {
+        var next = 0L
+        _widgetDataRevision.update { current ->
+            next = current + 1L
+            next
+        }
+        return next
+    }
 
     fun getLastSuccessfulSyncMillis(): Long = _lastSuccessfulSyncMillis.value
 
@@ -193,6 +206,7 @@ class WidgetPreferencesManager(private val context: Context) {
      * on real devices to prevent broadcast storms.
      */
     fun notifyWidgetsChanged(debounced: Boolean = false) {
+        incrementWidgetDataRevision()
         if (debounced && !RuntimeEnvironment.isRunningInTestEnvironment) {
             pendingWidgetNotifyJob?.cancel()
             pendingWidgetNotifyJob = widgetUpdateScope.launch {

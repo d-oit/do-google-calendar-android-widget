@@ -7,12 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-27
+
+Minor feature, internationalization, hardening, and release-engineering release of **d.o.it Agenda Widget** (versionCode `2`).
+
 ### Added
 - **Internationalization (i18n)**: Full English (`en`), Spanish (`es`), French (`fr`), and German (`de`) localization, Android 13+ per-app language configuration (`locales_config.xml`), locale-safe `AgendaFilterCategory` filtering, and 12h/24h system time formatting via `CalendarDateFormatter`.
-- **In-App About & Release Update Check**: New About & Release Info sheet displaying version/build metadata, privacy posture, language settings shortcut, and user-initiated HTTPS GitHub Releases update check (`AppUpdateChecker`, configured via `GITHUB_REPOSITORY` in `version.properties`).
+- **In-App About & Release Update Check**: New About & Release Info sheet displaying version/build metadata, privacy posture, language settings shortcut, and user-initiated HTTPS GitHub Releases update check (`AppUpdateChecker`, configured via `GITHUB_REPOSITORY` in `version.properties` or auto-injected during GitHub Actions release builds).
 - **Jetpack Glance Parity & Pin Chooser**: Upgraded Glance widget buttons to 48dp accessible touch targets, added syncing indicator state, added system time/timezone/date/calendar broadcast handling, and introduced `WidgetPinChooserDialog` (Adaptive Glance vs. Classic Scrollable).
 - **Sanitized Diagnostic Log Ring Buffer**: Added bounded 120-entry PII-redacted log buffer (`LogSanitizer`) in `AppLogger`, surfaced via a collapsible viewer in `SyncDiagnosticsBottomSheet`.
-- **Release & Repository Governance**: Added `scripts/bump-version.sh`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `PRIVACY.md`, `LICENSE` (Apache-2.0), `.github/CODEOWNERS`, and `.github/workflows/security.yml` (CodeQL + static security checks).
+- **Android & Git Release Management**:
+  - Upgraded `version.properties` and Gradle configuration with optional `VERSION_PRERELEASE` support, strict monotonic `VERSION_CODE` validation, and SemVer 2.0.0 Section 11 pre-release comparison in `AppUpdateChecker`.
+  - Upgraded `scripts/bump-version.sh` to support `major`, `minor`, `patch`, `prerelease`, and `promote` flows, automatic `CHANGELOG.md` promotion with compare-link synchronization, and optional trunk/hotfix `--commit` and annotated `--tag` creation.
+  - Hardened `.github/workflows/release.yml` to enforce trunk (`main` / `hotfix/*`) ancestry and `CHANGELOG.md` parity, generate SLSA/GitHub Artifact Build Provenance Attestations (`actions/attest-build-provenance`) alongside SHA-256 checksums, and publish **Draft GitHub Releases** by default for maintainer review.
+  - Added repository governance files (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `PRIVACY.md`, `LICENSE` Apache-2.0, `.github/CODEOWNERS`, and `.github/workflows/security.yml`).
 
 ### Changed
 - **Release Build Hardening**: Enabled R8 code minification (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) with tailored ProGuard keep rules and CI `mapping.txt` archival.
@@ -39,5 +47,6 @@ Initial public pre-1.0 release of **Agenda Widget** (versionCode `1`).
   - GitHub Actions Release Pipeline (`release.yml`) triggered by `v*.*.*` Git tags and manual workflow dispatch, supporting signed Release APK + AAB builds with automatic debug fallback, SHA-256 checksums, and changelog note extraction.
   - Repository governance templates (PR template, Bug/Feature/Release QA Test Plan issue forms, `.github/release.yml`, Dependabot for Gradle & Actions) and maintainer playbooks (`docs/RELEASE.md`, `docs/TESTING.md`).
 
-[Unreleased]: https://github.com/OWNER/REPO/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/OWNER/REPO/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/OWNER/REPO/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/OWNER/REPO/releases/tag/v0.1.0
