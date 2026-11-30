@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Release & Test Governance Hardening**: Expanded `WidgetDeleteRefreshTest` (OEM core-projection fallback filtering, failed-provider-delete consistency, selection-delete fallback, concurrent sync/delete serialization, and Glance `ACTION_PROVIDER_CHANGED` immediate sync) and `ReleaseVersionTest` (CI/security/release workflow and Dependabot invariants).
+- **CI Release Verification**: Added non-empty Release APK/AAB and R8 `mapping.txt` artifact assertions in `.github/workflows/release.yml` and `scripts/bump-version.sh --dry-run` validation in CI & release workflows.
+
+### Changed
+- **Dependency & CI Maintenance (PRs #2, #4, #5, #6, #10)**:
+  - Updated AndroidX libraries in `gradle/libs.versions.toml` (Compose BOM `2026.11.01`, Room `2.8.5`, Navigation Compose `2.10.2`, WorkManager `2.12.0`, DataStore `1.3.0`, CameraX `1.7.0`), Play Services Location `21.4.0`, Kotlin Coroutines `1.11.0`, and OkHttp `5.5.1`.
+  - Upgraded GitHub Actions across `ci.yml`, `release.yml`, and `security.yml` (`actions/checkout@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`, `dorny/test-reporter@v3`, `actions/upload-artifact@v7`, `actions/dependency-review-action@v5`, `actions/attest-build-provenance@v4`, `github/codeql-action/*@v4`).
+  - Added `coroutines` and `okhttp` package groups to `.github/dependabot.yml` to prevent split-version PRs.
+- **Documentation & QA Checklists**: Aligned `README.md` (`minSdk 24`), `docs/TESTING.md`, `.github/ISSUE_TEMPLATE/qa_test_plan.yml`, and `CHANGELOG.md` compare links (`d-oit/do-google-calendar-android-widget`).
+
+### Fixed
+- **Deleted Calendar Entries Persisting After Refresh (Issue #8)**:
+  - Added 3-tier projection fallback (`full` -> `safeStatus` -> `core`) plus `CalendarContract.Events` inactive-ID (`DELETED != 0` / `STATUS_CANCELED`) cross-checking in `CalendarProviderDataSource` so soft-deleted or canceled events never reappear when OEM providers reject extended columns.
+  - Serialized `syncEvents`, `addEvent`, `updateEvent`, and `deleteEvent` in `CalendarRepository` with a `Mutex` so concurrent background syncs cannot resurrect freshly deleted events.
+  - Hardened `CalendarEventWriter.deleteEvent` with selection-based delete fallback and provider-state verification so failed deletes surface an error instead of masking stale Room rows until next refresh, and added `EventDao.deleteEventsByParentIdOrPrefix`.
+  - Updated `CalendarSyncScheduler.enqueueImmediateSync` to `ExistingWorkPolicy.REPLACE` so rapid external `ACTION_PROVIDER_CHANGED` deletions are never dropped.
+  - Removed unused dead code `EventDetailDialog.kt`.
+
 ## [0.2.0] - 2026-11-27
 
 Minor feature, internationalization, hardening, and release-engineering release of **d.o.it Agenda Widget** (versionCode `2`).
@@ -47,6 +66,6 @@ Initial public pre-1.0 release of **Agenda Widget** (versionCode `1`).
   - GitHub Actions Release Pipeline (`release.yml`) triggered by `v*.*.*` Git tags and manual workflow dispatch, supporting signed Release APK + AAB builds with automatic debug fallback, SHA-256 checksums, and changelog note extraction.
   - Repository governance templates (PR template, Bug/Feature/Release QA Test Plan issue forms, `.github/release.yml`, Dependabot for Gradle & Actions) and maintainer playbooks (`docs/RELEASE.md`, `docs/TESTING.md`).
 
-[Unreleased]: https://github.com/OWNER/REPO/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/OWNER/REPO/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/OWNER/REPO/releases/tag/v0.1.0
+[Unreleased]: https://github.com/d-oit/do-google-calendar-android-widget/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/d-oit/do-google-calendar-android-widget/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/d-oit/do-google-calendar-android-widget/releases/tag/v0.1.0

@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -57,6 +59,7 @@ class CalendarRepository(
         _lastQueryError = errorMessage
     }
     private val eventWriter = CalendarEventWriter(context)
+    private val syncMutationMutex = Mutex()
 
     private val legacySeedPurged = AtomicBoolean(false)
 
@@ -188,80 +191,82 @@ class CalendarRepository(
         forceRefresh: Boolean = false,
         notifyWidgets: Boolean = true
     ): OperationResult<Int> = withContext(Dispatchers.IO) {
-        _isSyncing.value = true
-        updatePermissionState(refreshCalendars = false)
-        purgeLegacySeedEventsOnce()
+        syncMutationMutex.withLock {
+            _isSyncing.value = true
+            updatePermissionState(refreshCalendars = false)
+            purgeLegacySeedEventsOnce()
 
-        try {
-            _simulatedSyncErrorForTesting?.let { simulatedError ->
-                AppLogger.w(AppLogger.TAG_REPO, "Simulated sync error triggered: ${simulatedError.message}")
-                return@withContext OperationResult.Failure(simulatedError)
-            }
+            try {
+                _simulatedSyncErrorForTesting?.let { simulatedError ->
+                    AppLogger.w(AppLogger.TAG_REPO, "Simulated sync error triggered: ${simulatedError.message}")
+                    return@withLock OperationResult.Failure(simulatedError)
+                }
 
-            if (!checkCalendarPermission()) {
-                AppLogger.w(AppLogger.TAG_REPO, "Sync skipped: READ_CALENDAR permission not granted")
-                _isConnected.value = false
-                return@withContext OperationResult.Failure(
+                if (!checkCalendarPermission()) {
+                    AppLogger.w(AppLogger.TAG_REPO, "Sync skipped: READ_CALENDAR permission not granted")
+                    _isConnected.value = false
+                    return@withLock OperationResult.Failure(
+                        AppError.PermissionDenied(
+                            permission = Manifest.permission.READ_CALENDAR,
+                            message = context.getString(R.string.error_calendar_permission_required)
+                        )
+                    )
+                }
+
+                if (forceRefresh) {
+                    CalendarColorMapper.loadColorsFromProvider(context.contentResolver, forceReload = true)
+                }
+
+                _lastQueryError = null
+                val cals = queryAvailableCalendars()
+                if (forceRefresh && cals.isNotEmpty() && !RuntimeEnvironment.isRunningInTestEnvironment) {
+                    diagnosticsHelper.requestOsSyncForCalendars(cals)
+                }
+                val prefs = preferencesManager.getPreferences()
+                val fetchHorizon = maxOf(prefs.daysHorizon, 30)
+                val realEvents = fetchAllDeviceCalendarEvents(fetchHorizon)
+                _isConnected.value = cals.isNotEmpty() || realEvents.isNotEmpty()
+
+                if (realEvents.isNotEmpty()) {
+                    val formatted = prepareDayHeaders(realEvents)
+                    eventDao.replaceSyncedEvents(formatted)
+                    _isConnected.value = true
+                } else {
+                    eventDao.replaceSyncedEvents(emptyList())
+                }
+                if (forceRefresh) {
+                    recomputeDayHeaders()
+                }
+                val completedAt = System.currentTimeMillis()
+                _lastSyncTime.value = completedAt
+                preferencesManager.setLastSuccessfulSyncMillis(completedAt)
+                AppLogger.d(AppLogger.TAG_REPO, "Synced ${realEvents.size} event(s) across ${cals.size} calendar(s)")
+                OperationResult.Success(realEvents.size)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                AppLogger.e(AppLogger.TAG_REPO, "SecurityException while syncing CalendarContract", e)
+                OperationResult.Failure(
                     AppError.PermissionDenied(
                         permission = Manifest.permission.READ_CALENDAR,
                         message = context.getString(R.string.error_calendar_permission_required)
                     )
                 )
-            }
-
-            if (forceRefresh) {
-                CalendarColorMapper.loadColorsFromProvider(context.contentResolver, forceReload = true)
-            }
-
-            _lastQueryError = null
-            val cals = queryAvailableCalendars()
-            if (forceRefresh && cals.isNotEmpty() && !RuntimeEnvironment.isRunningInTestEnvironment) {
-                diagnosticsHelper.requestOsSyncForCalendars(cals)
-            }
-            val prefs = preferencesManager.getPreferences()
-            val fetchHorizon = maxOf(prefs.daysHorizon, 30)
-            val realEvents = fetchAllDeviceCalendarEvents(fetchHorizon)
-            _isConnected.value = cals.isNotEmpty() || realEvents.isNotEmpty()
-
-            if (realEvents.isNotEmpty()) {
-                val formatted = prepareDayHeaders(realEvents)
-                eventDao.replaceSyncedEvents(formatted)
-                _isConnected.value = true
-            } else {
-                eventDao.replaceSyncedEvents(emptyList())
-            }
-            if (forceRefresh) {
-                recomputeDayHeaders()
-            }
-            val completedAt = System.currentTimeMillis()
-            _lastSyncTime.value = completedAt
-            preferencesManager.setLastSuccessfulSyncMillis(completedAt)
-            AppLogger.d(AppLogger.TAG_REPO, "Synced ${realEvents.size} event(s) across ${cals.size} calendar(s)")
-            OperationResult.Success(realEvents.size)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: SecurityException) {
-            AppLogger.e(AppLogger.TAG_REPO, "SecurityException while syncing CalendarContract", e)
-            OperationResult.Failure(
-                AppError.PermissionDenied(
-                    permission = Manifest.permission.READ_CALENDAR,
-                    message = context.getString(R.string.error_calendar_permission_required)
+            } catch (e: Exception) {
+                AppLogger.e(AppLogger.TAG_REPO, "Failed to sync events from CalendarContract", e)
+                OperationResult.Failure(
+                    AppError.CalendarQueryFailed(
+                        message = context.getString(R.string.error_sync_failed),
+                        cause = e
+                    )
                 )
-            )
-        } catch (e: Exception) {
-            AppLogger.e(AppLogger.TAG_REPO, "Failed to sync events from CalendarContract", e)
-            OperationResult.Failure(
-                AppError.CalendarQueryFailed(
-                    message = context.getString(R.string.error_sync_failed),
-                    cause = e
-                )
-            )
-        } finally {
-            _isSyncing.value = false
-            if (notifyWidgets) {
-                preferencesManager.notifyWidgetsChanged(debounced = false)
-            } else {
-                preferencesManager.incrementWidgetDataRevision()
+            } finally {
+                _isSyncing.value = false
+                if (notifyWidgets) {
+                    preferencesManager.notifyWidgetsChanged(debounced = false)
+                } else {
+                    preferencesManager.incrementWidgetDataRevision()
+                }
             }
         }
     }
@@ -360,67 +365,69 @@ class CalendarRepository(
         isAllDay: Boolean = false,
         targetCalendarId: Long? = null
     ): OperationResult<EventEntity> = withContext(Dispatchers.IO) {
-        try {
-            val writeResult = if (checkWriteCalendarPermission()) {
-                eventWriter.insertEvent(
-                    title = title,
-                    location = location,
-                    description = description,
+        syncMutationMutex.withLock {
+            try {
+                val writeResult = if (checkWriteCalendarPermission()) {
+                    eventWriter.insertEvent(
+                        title = title,
+                        location = location,
+                        description = description,
+                        startMillis = startMillis,
+                        endMillis = endMillis,
+                        isAllDay = isAllDay,
+                        colorHex = colorHex,
+                        targetCalendarId = targetCalendarId,
+                        preferredAccountName = _syncedAccountName.value
+                    )
+                } else {
+                    null
+                }
+                val deviceEventId = writeResult?.first
+                val resolvedCalId = writeResult?.second ?: targetCalendarId ?: -1L
+                val calName = _availableCalendars.value.firstOrNull { it.id == resolvedCalId }?.displayName
+                    ?: _syncedAccountName.value
+                    ?: "Google Calendar"
+
+                val id = if (deviceEventId != null) {
+                    "dev_${deviceEventId}_$startMillis"
+                } else {
+                    "evt_${System.currentTimeMillis()}"
+                }
+                val newEvent = EventEntity(
+                    id = id,
+                    calendarId = calName,
+                    sourceCalendarId = resolvedCalId,
+                    parentEventId = deviceEventId,
+                    title = title.trim(),
+                    description = description?.trim()?.ifEmpty { null },
+                    location = location?.trim()?.ifEmpty { null },
                     startMillis = startMillis,
-                    endMillis = endMillis,
+                    endMillis = if (endMillis <= startMillis) startMillis + 3600000L else endMillis,
                     isAllDay = isAllDay,
                     colorHex = colorHex,
-                    targetCalendarId = targetCalendarId,
-                    preferredAccountName = _syncedAccountName.value
+                    dayHeader = computeDayHeader(startMillis),
+                    isFirstOfDay = false,
+                    isOfflineCreated = deviceEventId == null,
+                    htmlLink = if (deviceEventId != null) "content://com.android.calendar/events/$deviceEventId" else null
                 )
-            } else {
-                null
-            }
-            val deviceEventId = writeResult?.first
-            val resolvedCalId = writeResult?.second ?: targetCalendarId ?: -1L
-            val calName = _availableCalendars.value.firstOrNull { it.id == resolvedCalId }?.displayName
-                ?: _syncedAccountName.value
-                ?: "Google Calendar"
-
-            val id = if (deviceEventId != null) {
-                "dev_${deviceEventId}_$startMillis"
-            } else {
-                "evt_${System.currentTimeMillis()}"
-            }
-            val newEvent = EventEntity(
-                id = id,
-                calendarId = calName,
-                sourceCalendarId = resolvedCalId,
-                parentEventId = deviceEventId,
-                title = title.trim(),
-                description = description?.trim()?.ifEmpty { null },
-                location = location?.trim()?.ifEmpty { null },
-                startMillis = startMillis,
-                endMillis = if (endMillis <= startMillis) startMillis + 3600000L else endMillis,
-                isAllDay = isAllDay,
-                colorHex = colorHex,
-                dayHeader = computeDayHeader(startMillis),
-                isFirstOfDay = false,
-                isOfflineCreated = deviceEventId == null,
-                htmlLink = if (deviceEventId != null) "content://com.android.calendar/events/$deviceEventId" else null
-            )
-            eventDao.insertEvent(newEvent)
-            recomputeDayHeaders()
-            _isConnected.value = true
-            preferencesManager.notifyWidgetsChanged(debounced = false)
-            AppLogger.d(AppLogger.TAG_REPO, "Added event id=$id (deviceSynced=${deviceEventId != null})")
-            OperationResult.Success(newEvent)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.e(AppLogger.TAG_REPO, "Failed adding calendar event", e)
-            OperationResult.Failure(
-                AppError.EventWriteFailed(
-                    operation = "add",
-                    message = context.getString(R.string.error_add_event_failed),
-                    cause = e
+                eventDao.insertEvent(newEvent)
+                recomputeDayHeaders()
+                _isConnected.value = true
+                preferencesManager.notifyWidgetsChanged(debounced = false)
+                AppLogger.d(AppLogger.TAG_REPO, "Added event id=$id (deviceSynced=${deviceEventId != null})")
+                OperationResult.Success(newEvent)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(AppLogger.TAG_REPO, "Failed adding calendar event", e)
+                OperationResult.Failure(
+                    AppError.EventWriteFailed(
+                        operation = "add",
+                        message = context.getString(R.string.error_add_event_failed),
+                        cause = e
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -435,113 +442,129 @@ class CalendarRepository(
         colorHex: String,
         targetCalendarId: Long? = null
     ): OperationResult<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val existing = eventDao.getEventById(eventId)
-            if (existing == null) {
-                AppLogger.w(AppLogger.TAG_REPO, "Cannot update missing event id=$eventId")
-                return@withContext OperationResult.Failure(
+        syncMutationMutex.withLock {
+            try {
+                val existing = eventDao.getEventById(eventId)
+                if (existing == null) {
+                    AppLogger.w(AppLogger.TAG_REPO, "Cannot update missing event id=$eventId")
+                    return@withLock OperationResult.Failure(
+                        AppError.EventWriteFailed(
+                            operation = "update",
+                            message = context.getString(R.string.error_update_event_failed)
+                        )
+                    )
+                }
+                val parentId = existing.parentEventId ?: parseParentEventId(eventId)
+                val resolvedCalId: Long = targetCalendarId
+                    ?: existing.sourceCalendarId.takeIf { it > 0L }
+                    ?: (if (checkCalendarPermission()) eventWriter.findPrimaryCalendarId() else null)
+                    ?: -1L
+
+                if (parentId != null && checkWriteCalendarPermission()) {
+                    eventWriter.updateEvent(
+                        parentEventId = parentId,
+                        title = title.trim(),
+                        location = location,
+                        description = description,
+                        startMillis = startMillis,
+                        endMillis = endMillis,
+                        isAllDay = isAllDay,
+                        colorHex = colorHex,
+                        calendarId = resolvedCalId
+                    )
+                }
+
+                val calName = _availableCalendars.value.firstOrNull { it.id == resolvedCalId }?.displayName
+                    ?: existing.calendarId
+
+                val updated = existing.copy(
+                    calendarId = calName,
+                    sourceCalendarId = resolvedCalId,
+                    title = title.trim(),
+                    description = description?.trim()?.ifEmpty { null },
+                    location = location?.trim()?.ifEmpty { null },
+                    startMillis = startMillis,
+                    endMillis = if (endMillis <= startMillis) startMillis + 3600000L else endMillis,
+                    isAllDay = isAllDay,
+                    colorHex = colorHex,
+                    dayHeader = computeDayHeader(startMillis),
+                    updatedAt = System.currentTimeMillis()
+                )
+                eventDao.updateEvent(updated)
+                recomputeDayHeaders()
+                preferencesManager.notifyWidgetsChanged(debounced = false)
+                AppLogger.d(AppLogger.TAG_REPO, "Updated event id=$eventId")
+                OperationResult.Success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(AppLogger.TAG_REPO, "Failed updating event id=$eventId", e)
+                OperationResult.Failure(
                     AppError.EventWriteFailed(
                         operation = "update",
-                        message = context.getString(R.string.error_update_event_failed)
+                        message = context.getString(R.string.error_update_event_failed),
+                        cause = e
                     )
                 )
             }
-            val parentId = existing.parentEventId ?: parseParentEventId(eventId)
-            val resolvedCalId: Long = targetCalendarId
-                ?: existing.sourceCalendarId.takeIf { it > 0L }
-                ?: (if (checkCalendarPermission()) eventWriter.findPrimaryCalendarId() else null)
-                ?: -1L
-
-            if (parentId != null && checkWriteCalendarPermission()) {
-                eventWriter.updateEvent(
-                    parentEventId = parentId,
-                    title = title.trim(),
-                    location = location,
-                    description = description,
-                    startMillis = startMillis,
-                    endMillis = endMillis,
-                    isAllDay = isAllDay,
-                    colorHex = colorHex,
-                    calendarId = resolvedCalId
-                )
-            }
-
-            val calName = _availableCalendars.value.firstOrNull { it.id == resolvedCalId }?.displayName
-                ?: existing.calendarId
-
-            val updated = existing.copy(
-                calendarId = calName,
-                sourceCalendarId = resolvedCalId,
-                title = title.trim(),
-                description = description?.trim()?.ifEmpty { null },
-                location = location?.trim()?.ifEmpty { null },
-                startMillis = startMillis,
-                endMillis = if (endMillis <= startMillis) startMillis + 3600000L else endMillis,
-                isAllDay = isAllDay,
-                colorHex = colorHex,
-                dayHeader = computeDayHeader(startMillis),
-                updatedAt = System.currentTimeMillis()
-            )
-            eventDao.updateEvent(updated)
-            recomputeDayHeaders()
-            preferencesManager.notifyWidgetsChanged(debounced = false)
-            AppLogger.d(AppLogger.TAG_REPO, "Updated event id=$eventId")
-            OperationResult.Success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.e(AppLogger.TAG_REPO, "Failed updating event id=$eventId", e)
-            OperationResult.Failure(
-                AppError.EventWriteFailed(
-                    operation = "update",
-                    message = context.getString(R.string.error_update_event_failed),
-                    cause = e
-                )
-            )
         }
     }
 
     suspend fun deleteEvent(id: String): OperationResult<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val existing = eventDao.getEventById(id)
-            val rawId = existing?.parentEventId ?: parseParentEventId(id)
-            if (rawId != null) {
-                if (!checkWriteCalendarPermission()) {
-                    AppLogger.w(AppLogger.TAG_REPO, "Cannot delete synced event id=$id without WRITE_CALENDAR")
-                    return@withContext OperationResult.Failure(
-                        AppError.PermissionDenied(
-                            permission = Manifest.permission.WRITE_CALENDAR,
-                            message = context.getString(R.string.error_calendar_permission_required)
+        syncMutationMutex.withLock {
+            try {
+                val existing = eventDao.getEventById(id)
+                val rawId = existing?.parentEventId ?: parseParentEventId(id)
+                if (rawId != null) {
+                    if (!checkWriteCalendarPermission()) {
+                        AppLogger.w(AppLogger.TAG_REPO, "Cannot delete synced event id=$id without WRITE_CALENDAR")
+                        return@withLock OperationResult.Failure(
+                            AppError.PermissionDenied(
+                                permission = Manifest.permission.WRITE_CALENDAR,
+                                message = context.getString(R.string.error_calendar_permission_required)
+                            )
                         )
-                    )
+                    }
+                    val deletedFromProvider = eventWriter.deleteEvent(rawId)
+                    if (!deletedFromProvider) {
+                        AppLogger.w(
+                            AppLogger.TAG_REPO,
+                            "Provider refused deleting event id=$id (parentEventId=$rawId); preserving cache consistency"
+                        )
+                        return@withLock OperationResult.Failure(
+                            AppError.EventWriteFailed(
+                                operation = "delete",
+                                message = context.getString(R.string.error_delete_event_failed)
+                            )
+                        )
+                    }
+                    eventDao.deleteEventsByParentIdOrPrefix(rawId, "dev_${rawId}_%")
                 }
-                eventWriter.deleteEvent(rawId)
-                eventDao.deleteEventsByParentId(rawId)
+                eventDao.deleteEventById(id)
+                recomputeDayHeaders()
+                preferencesManager.notifyWidgetsChanged(debounced = false)
+                AppLogger.d(AppLogger.TAG_REPO, "Deleted event id=$id (parentEventId=$rawId)")
+                OperationResult.Success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                AppLogger.w(AppLogger.TAG_REPO, "SecurityException deleting event id=$id", e)
+                OperationResult.Failure(
+                    AppError.PermissionDenied(
+                        permission = Manifest.permission.WRITE_CALENDAR,
+                        message = context.getString(R.string.error_calendar_permission_required)
+                    )
+                )
+            } catch (e: Exception) {
+                AppLogger.e(AppLogger.TAG_REPO, "Failed deleting event id=$id", e)
+                OperationResult.Failure(
+                    AppError.EventWriteFailed(
+                        operation = "delete",
+                        message = context.getString(R.string.error_delete_event_failed),
+                        cause = e
+                    )
+                )
             }
-            eventDao.deleteEventById(id)
-            recomputeDayHeaders()
-            preferencesManager.notifyWidgetsChanged(debounced = false)
-            AppLogger.d(AppLogger.TAG_REPO, "Deleted event id=$id (parentEventId=$rawId)")
-            OperationResult.Success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: SecurityException) {
-            AppLogger.w(AppLogger.TAG_REPO, "SecurityException deleting event id=$id", e)
-            OperationResult.Failure(
-                AppError.PermissionDenied(
-                    permission = Manifest.permission.WRITE_CALENDAR,
-                    message = context.getString(R.string.error_calendar_permission_required)
-                )
-            )
-        } catch (e: Exception) {
-            AppLogger.e(AppLogger.TAG_REPO, "Failed deleting event id=$id", e)
-            OperationResult.Failure(
-                AppError.EventWriteFailed(
-                    operation = "delete",
-                    message = context.getString(R.string.error_delete_event_failed),
-                    cause = e
-                )
-            )
         }
     }
 

@@ -127,6 +127,13 @@ interface EventDao {
     suspend fun deleteEventsByParentId(parentEventId: Long): Int
 
     /**
+     * Delete all cached instances matching either [parentEventId] or its `dev_<id>_*` key prefix
+     * so stale cached rows without populated `parentEventId` cannot linger.
+     */
+    @Query("DELETE FROM calendar_events WHERE parentEventId = :parentEventId OR id LIKE :idPrefixPattern")
+    suspend fun deleteEventsByParentIdOrPrefix(parentEventId: Long, idPrefixPattern: String): Int
+
+    /**
      * Prune expired / past events older than [cutoffMillis] to keep local widget cache clean and fast.
      */
     @Query("DELETE FROM calendar_events WHERE endMillis < :cutoffMillis")

@@ -10,8 +10,14 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.CalendarContract
+import android.util.Log
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.example.data.dao.EventDao
 import com.example.data.db.AppDatabase
 import com.example.data.model.AppError
@@ -22,6 +28,10 @@ import com.example.data.pref.WidgetPreferencesManager
 import com.example.data.repository.CalendarRepository
 import com.example.widget.CalendarAgendaViewsFactory
 import com.example.widget.CalendarAgendaWidgetProvider
+import com.example.widget.CalendarGlanceWidgetReceiver
+import com.example.worker.CalendarSyncScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -238,6 +248,169 @@ class WidgetDeleteRefreshTest {
         assertFalse(provider.deletedIds.contains(801L))
         assertEquals(1, eventDao.getEventCount())
     }
+
+    @Test
+    fun `core_projection_fallback_still_excludes_soft_deleted_and_canceled_events`() = runBlocking {
+        val now = System.currentTimeMillis()
+        provider.rejectStatusColumnsOnInstancesAndEvents = true
+        provider.events.add(
+            ProviderEvent(
+                id = 901L,
+                title = "Active Fallback Event",
+                startMillis = now + TimeUnit.HOURS.toMillis(1),
+                endMillis = now + TimeUnit.HOURS.toMillis(2),
+                deleted = 0,
+                status = CalendarContract.Events.STATUS_CONFIRMED
+            )
+        )
+        provider.events.add(
+            ProviderEvent(
+                id = 902L,
+                title = "Soft Deleted Under Core Fallback",
+                startMillis = now + TimeUnit.HOURS.toMillis(3),
+                endMillis = now + TimeUnit.HOURS.toMillis(4),
+                deleted = 1,
+                status = CalendarContract.Events.STATUS_CONFIRMED
+            )
+        )
+        provider.events.add(
+            ProviderEvent(
+                id = 903L,
+                title = "Canceled Under Core Fallback",
+                startMillis = now + TimeUnit.HOURS.toMillis(5),
+                endMillis = now + TimeUnit.HOURS.toMillis(6),
+                deleted = 0,
+                status = CalendarContract.Events.STATUS_CANCELED
+            )
+        )
+
+        val syncResult = repository.syncEvents(forceRefresh = true)
+        assertTrue(syncResult is OperationResult.Success)
+
+        val remaining = repository.getUpcomingEventsSync()
+        assertEquals(1, remaining.size)
+        assertEquals("Active Fallback Event", remaining.first().title)
+    }
+
+    @Test
+    fun `failed_provider_delete_returns_failure_and_keeps_cache_consistent`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val start = now + TimeUnit.HOURS.toMillis(2)
+        provider.refuseDelete = true
+        provider.events.add(
+            ProviderEvent(
+                id = 1001L,
+                title = "Protected Event",
+                startMillis = start,
+                endMillis = start + TimeUnit.HOURS.toMillis(1),
+                deleted = 0,
+                status = CalendarContract.Events.STATUS_CONFIRMED
+            )
+        )
+        repository.syncEvents(forceRefresh = true)
+        assertEquals(1, eventDao.getEventCount())
+
+        val deleteResult = repository.deleteEvent("dev_1001_$start")
+        assertTrue(deleteResult is OperationResult.Failure)
+        assertTrue((deleteResult as OperationResult.Failure).error is AppError.EventWriteFailed)
+        // Event remains in Room so UI does not pretend deletion succeeded and resurrect on refresh
+        assertEquals(1, eventDao.getEventCount())
+    }
+
+    @Test
+    fun `selection_fallback_delete_succeeds_when_appended_uri_delete_returns_zero`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val start = now + TimeUnit.HOURS.toMillis(2)
+        provider.requireSelectionDelete = true
+        provider.events.add(
+            ProviderEvent(
+                id = 1101L,
+                title = "Selection Delete Event",
+                startMillis = start,
+                endMillis = start + TimeUnit.HOURS.toMillis(1),
+                deleted = 0,
+                status = CalendarContract.Events.STATUS_CONFIRMED
+            )
+        )
+        repository.syncEvents(forceRefresh = true)
+        assertEquals(1, eventDao.getEventCount())
+
+        val deleteResult = repository.deleteEvent("dev_1101_$start")
+        assertTrue(deleteResult is OperationResult.Success)
+        assertTrue(provider.deletedIds.contains(1101L))
+        assertEquals(0, eventDao.getEventCount())
+        assertTrue(repository.getUpcomingEventsSync().isEmpty())
+    }
+
+    @Test
+    fun `concurrent_sync_and_delete_do_not_resurrect_deleted_entry`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val start1 = now + TimeUnit.HOURS.toMillis(1)
+        val start2 = now + TimeUnit.HOURS.toMillis(3)
+        provider.events.add(
+            ProviderEvent(
+                id = 1201L,
+                title = "Target To Delete",
+                startMillis = start1,
+                endMillis = start1 + TimeUnit.HOURS.toMillis(1),
+                deleted = 0,
+                status = CalendarContract.Events.STATUS_CONFIRMED
+            )
+        )
+        provider.events.add(
+            ProviderEvent(
+                id = 1202L,
+                title = "Remaining Event",
+                startMillis = start2,
+                endMillis = start2 + TimeUnit.HOURS.toMillis(1),
+                deleted = 0,
+                status = CalendarContract.Events.STATUS_CONFIRMED
+            )
+        )
+        repository.syncEvents(forceRefresh = true)
+        assertEquals(2, eventDao.getEventCount())
+
+        provider.queryDelayMillis = 120L
+        val syncJob = async(Dispatchers.IO) { repository.syncEvents(forceRefresh = false) }
+        val deleteJob = async(Dispatchers.IO) { repository.deleteEvent("dev_1201_$start1") }
+
+        val syncOutcome = syncJob.await()
+        val deleteOutcome = deleteJob.await()
+        assertTrue(syncOutcome is OperationResult.Success)
+        assertTrue(deleteOutcome is OperationResult.Success)
+
+        // Regardless of execution order, subsequent factory load must never show the deleted event
+        val factory = CalendarAgendaViewsFactory(context, Intent(), repository)
+        factory.onCreate()
+        assertEquals(1, factory.count)
+        val remaining = repository.getUpcomingEventsSync()
+        assertEquals(1, remaining.size)
+        assertEquals("Remaining Event", remaining.first().title)
+    }
+
+    @Test
+    fun `glance_receiver_provider_changed_enqueues_replacing_immediate_sync`() {
+        if (!WorkManager.isInitialized()) {
+            val wmConfig = Configuration.Builder()
+                .setMinimumLoggingLevel(Log.DEBUG)
+                .setExecutor(SynchronousExecutor())
+                .build()
+            WorkManagerTestInitHelper.initializeTestWorkManager(context, wmConfig)
+        }
+        val receiver = CalendarGlanceWidgetReceiver()
+        receiver.onReceive(context, Intent(Intent.ACTION_PROVIDER_CHANGED))
+
+        val infos = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(CalendarSyncScheduler.UNIQUE_IMMEDIATE_SYNC_WORK)
+            .get(5, TimeUnit.SECONDS)
+        assertEquals(1, infos.size)
+        assertTrue(infos.first().tags.contains(CalendarSyncScheduler.TAG_CALENDAR_SYNC))
+        assertTrue(
+            infos.first().state == WorkInfo.State.ENQUEUED ||
+                infos.first().state == WorkInfo.State.RUNNING ||
+                infos.first().state == WorkInfo.State.SUCCEEDED
+        )
+    }
 }
 
 private data class ProviderEvent(
@@ -252,10 +425,18 @@ private data class ProviderEvent(
 private class DeletableCalendarProvider : ContentProvider() {
     val events = mutableListOf<ProviderEvent>()
     val deletedIds = mutableSetOf<Long>()
+    @Volatile var rejectStatusColumnsOnInstancesAndEvents: Boolean = false
+    @Volatile var refuseDelete: Boolean = false
+    @Volatile var requireSelectionDelete: Boolean = false
+    @Volatile var queryDelayMillis: Long = 0L
 
     fun clearAll() {
         events.clear()
         deletedIds.clear()
+        rejectStatusColumnsOnInstancesAndEvents = false
+        refuseDelete = false
+        requireSelectionDelete = false
+        queryDelayMillis = 0L
     }
 
     override fun onCreate(): Boolean = true
@@ -268,7 +449,18 @@ private class DeletableCalendarProvider : ContentProvider() {
         sortOrder: String?
     ): Cursor {
         val path = uri.path ?: ""
+        if (queryDelayMillis > 0L && (path.startsWith("/instances/when/") || path.startsWith("/events"))) {
+            Thread.sleep(queryDelayMillis)
+        }
         val cols = projection ?: arrayOf(CalendarContract.Events._ID)
+        if (rejectStatusColumnsOnInstancesAndEvents &&
+            (path.startsWith("/instances/when/") || path.startsWith("/events")) &&
+            (cols.contains(CalendarContract.Events.STATUS) || cols.contains(CalendarContract.Instances.DISPLAY_COLOR)) &&
+            selection != null &&
+            !selection.startsWith("(${CalendarContract.Events.DELETED} != 0")
+        ) {
+            throw IllegalArgumentException("Simulated OEM provider rejecting extended/status columns")
+        }
         val cursor = MatrixCursor(cols)
         when {
             path.startsWith("/calendars") -> {
@@ -312,8 +504,13 @@ private class DeletableCalendarProvider : ContentProvider() {
 
             path.startsWith("/events") -> {
                 // Deliberately return ALL rows (including deleted=1 / STATUS_CANCELED) to verify
-                // fetchDirectEvents filters them out defensively.
-                events.forEach { evt ->
+                // fetchDirectEvents and inactive-ID cross-check filter them out defensively.
+                val filterId = if (selection?.contains("${CalendarContract.Events._ID} = ?") == true) {
+                    selectionArgs?.firstOrNull()?.toLongOrNull()
+                } else {
+                    null
+                }
+                events.filter { filterId == null || it.id == filterId }.forEach { evt ->
                     val row = cols.map { col ->
                         when (col) {
                             CalendarContract.Events._ID -> evt.id
@@ -336,9 +533,14 @@ private class DeletableCalendarProvider : ContentProvider() {
     }
 
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
-        val id = runCatching { ContentUris.parseId(uri) }.getOrNull() ?: return 0
-        deletedIds.add(id)
-        val target = events.firstOrNull { it.id == id } ?: return 0
+        if (refuseDelete) return 0
+        val uriId = runCatching { ContentUris.parseId(uri) }.getOrNull()
+        if (requireSelectionDelete && uriId != null) {
+            return 0
+        }
+        val targetId = uriId ?: selectionArgs?.firstOrNull()?.toLongOrNull() ?: return 0
+        deletedIds.add(targetId)
+        val target = events.firstOrNull { it.id == targetId } ?: return 0
         target.deleted = 1
         return 1
     }

@@ -185,18 +185,74 @@ internal class CalendarEventWriter(
         }
     }
 
-    fun deleteEvent(parentEventId: Long): Int {
+    fun deleteEvent(parentEventId: Long): Boolean {
         return try {
             val deleteUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, parentEventId)
-            val deletedRows = context.contentResolver.delete(deleteUri, null, null)
-            AppLogger.d(AppLogger.TAG_REPO, "Deleted parentEventId=$parentEventId from CalendarContract (rows=$deletedRows)")
-            deletedRows
+            var deletedRows = context.contentResolver.delete(deleteUri, null, null)
+            if (deletedRows <= 0) {
+                deletedRows = context.contentResolver.delete(
+                    CalendarContract.Events.CONTENT_URI,
+                    "${CalendarContract.Events._ID} = ?",
+                    arrayOf(parentEventId.toString())
+                )
+            }
+            AppLogger.d(
+                AppLogger.TAG_REPO,
+                "Deleted parentEventId=$parentEventId from CalendarContract (rows=$deletedRows)"
+            )
+            if (deletedRows > 0) {
+                true
+            } else {
+                // If 0 rows reported deleted, confirm whether the event is already deleted/canceled
+                // vs still active in the provider so stale entries are not silently masked in Room.
+                val stillActive = eventExistsAndNotDeleted(parentEventId)
+                if (stillActive == false) {
+                    AppLogger.d(
+                        AppLogger.TAG_REPO,
+                        "parentEventId=$parentEventId already absent or deleted in CalendarContract"
+                    )
+                    true
+                } else {
+                    AppLogger.w(
+                        AppLogger.TAG_REPO,
+                        "Provider did not delete active parentEventId=$parentEventId (stillActive=$stillActive)"
+                    )
+                    false
+                }
+            }
         } catch (e: SecurityException) {
             AppLogger.w(AppLogger.TAG_REPO, "WRITE_CALENDAR denied deleting event id=$parentEventId", e)
             throw e
         } catch (e: Exception) {
             AppLogger.w(AppLogger.TAG_REPO, "Failed deleting event id=$parentEventId from CalendarContract", e)
-            0
+            false
+        }
+    }
+
+    internal fun eventExistsAndNotDeleted(parentEventId: Long): Boolean? {
+        return try {
+            val projection = arrayOf(
+                CalendarContract.Events._ID,
+                CalendarContract.Events.DELETED,
+                CalendarContract.Events.STATUS
+            )
+            context.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                projection,
+                "${CalendarContract.Events._ID} = ?",
+                arrayOf(parentEventId.toString()),
+                null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return false
+                val deletedIdx = cursor.getColumnIndex(CalendarContract.Events.DELETED)
+                val statusIdx = cursor.getColumnIndex(CalendarContract.Events.STATUS)
+                val isDeleted = deletedIdx != -1 && !cursor.isNull(deletedIdx) && cursor.getInt(deletedIdx) != 0
+                val status = if (statusIdx != -1 && !cursor.isNull(statusIdx)) cursor.getInt(statusIdx) else null
+                !isDeleted && status != CalendarContract.Events.STATUS_CANCELED
+            }
+        } catch (e: Exception) {
+            AppLogger.w(AppLogger.TAG_REPO, "Failed verifying provider state for event id=$parentEventId", e)
+            null
         }
     }
 }

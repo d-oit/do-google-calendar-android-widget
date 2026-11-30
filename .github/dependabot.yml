@@ -21,6 +21,12 @@ updates:
           - "junit:*"
           - "org.robolectric:*"
           - "org.jetbrains.kotlinx:kotlinx-coroutines-test"
+      coroutines:
+        patterns:
+          - "org.jetbrains.kotlinx:kotlinx-coroutines-*"
+      okhttp:
+        patterns:
+          - "com.squareup.okhttp3:*"
 
   - package-ecosystem: "github-actions"
     directory: "/"

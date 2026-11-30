@@ -45,7 +45,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -150,13 +150,13 @@ jobs:
           echo "Validated release tag ${RELEASE_TAG} (versionCode=${VERSION_CODE}, prerelease=${IS_PRERELEASE}, draft=${IS_DRAFT}, dry_run=${INPUT_DRY_RUN})"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
 
@@ -171,10 +171,11 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           bash harness.sh --static-only
+          bash scripts/bump-version.sh patch --update-changelog --dry-run
           gradle :app:jacocoDebugUnitTestReport :app:lintDebug :app:compileReleaseKotlin --stacktrace
 
       - name: Publish JUnit release verification report
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v3
         if: always()
         with:
           name: Release Verification Tests (${{ steps.version.outputs.release_tag }})
@@ -206,18 +207,34 @@ jobs:
 
             APK_PATH=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
             AAB_PATH=$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' | head -n 1)
+            MAPPING_PATH="app/build/outputs/mapping/release/mapping.txt"
+
+            if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+              echo "::error::Expected signed release APK was not produced."
+              exit 1
+            fi
+            if [ -z "$AAB_PATH" ] || [ ! -s "$AAB_PATH" ]; then
+              echo "::error::Expected signed release AAB was not produced."
+              exit 1
+            fi
+            if [ ! -s "$MAPPING_PATH" ]; then
+              echo "::error::Expected R8 mapping.txt was not produced for release build."
+              exit 1
+            fi
 
             cp "$APK_PATH" "release-artifacts/agenda-widget-${VERSION}-release.apk"
             cp "$AAB_PATH" "release-artifacts/agenda-widget-${VERSION}-release.aab"
-            if [ -f "app/build/outputs/mapping/release/mapping.txt" ]; then
-              cp "app/build/outputs/mapping/release/mapping.txt" "release-artifacts/agenda-widget-${VERSION}-mapping.txt"
-            fi
+            cp "$MAPPING_PATH" "release-artifacts/agenda-widget-${VERSION}-mapping.txt"
             echo "signing_mode=signed-release" >> "$GITHUB_OUTPUT"
             echo "attest_subjects=release-artifacts/agenda-widget-${VERSION}-release.apk,release-artifacts/agenda-widget-${VERSION}-release.aab" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_PASSWORD) are not configured. Falling back to verified Debug APK."
             gradle :app:assembleDebug --stacktrace
             APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+            if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+              echo "::error::Expected debug fallback APK was not produced."
+              exit 1
+            fi
             cp "$APK_PATH" "release-artifacts/agenda-widget-${VERSION}-debug-fallback.apk"
             echo "signing_mode=debug-fallback" >> "$GITHUB_OUTPUT"
             echo "attest_subjects=release-artifacts/agenda-widget-${VERSION}-debug-fallback.apk" >> "$GITHUB_OUTPUT"
@@ -236,7 +253,7 @@ jobs:
       - name: Attest build provenance for Android binaries
         id: provenance
         if: inputs.dry_run != true
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: ${{ steps.build_artifacts.outputs.attest_subjects }}
 
@@ -302,7 +319,7 @@ jobs:
           PY
 
       - name: Upload release artifacts to workflow run
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agenda-widget-${{ steps.version.outputs.release_tag }}-artifacts
           path: |

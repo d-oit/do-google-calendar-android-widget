@@ -22,7 +22,7 @@ It connects directly to Android's built-in `CalendarContract` ContentProvider â€
 ## Requirements
 
 - **JDK 17**
-- **Android SDK** (compileSdk 36, minSdk 26)
+- **Android SDK** (compileSdk 36, minSdk 24)
 - **Gradle 9.3.1** (use `gradle`, not `./gradlew`)
 
 ---

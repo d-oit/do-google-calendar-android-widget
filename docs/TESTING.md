@@ -35,6 +35,10 @@ d.o.it Agenda Widget enforces a **fast, deterministic, JVM-first testing strateg
 | `CalendarWorkManagerGlanceTest` | Periodic/immediate WorkManager scheduling, worker sync & retry, Jetpack Glance empty/populated rendering, last-sync timestamp indicator | `CUJ_23` – `CUJ_27` |
 | `CalendarSyncDiagnosticsRobolectricTest` | Disabled `SYNC_EVENTS` detection & repair, zero-raw-events classification, horizon expansion, multi-day resilience, ContentObserver reactivity, PII-redacted Diagnostics UI sheet | `CUJ_28` – `CUJ_33` |
 | `HardeningI18nAndUpdateTest` | Widget broadcast click verification, `LogSanitizer` & `AppLogger` ring buffer, locale-safe filtering & `es`/`fr`/`de` parity, midnight rollover, 12h/24h formatting, HTTPS `AppUpdateChecker`, Glance syncing state & About sheet | Security, i18n & Release |
+| `WidgetDeleteRefreshTest` | Soft-deleted/canceled event filtering, OEM fallback projection cross-check, concurrent sync/delete `Mutex` safety, provider delete verification, Glance `ACTION_PROVIDER_CHANGED` scheduling | Issue #8 Delete & Sync |
+| `Material3OverhaulUiTest` | Material 3 studio UI overhaul, navigation & bottom-sheet interactions, accessibility touch targets | Compose M3 UI |
+| `EventTitleVisibilityTest` | Event title wrapping limits (`1 line`, `2 lines`, `Full`) across Companion Preview, RemoteViews & Glance | Widget Typography |
+| `WidgetDarkModeThemeTest` | Dynamic & preset widget light/dark theme contrast and DayNight `ColorProvider` resolution | Widget Theming |
 
 ---
 

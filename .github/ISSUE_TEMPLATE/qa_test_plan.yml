@@ -1,6 +1,6 @@
 name: Release QA Test Plan
 description: Track pre-release automated quality gates and manual Android QA sign-off for a target version.
-title: "[QA]: Release Test Plan v0.1.0"
+title: "[QA]: Release Test Plan v0.2.1"
 labels: ["testing", "qa"]
 body:
   - type: markdown
@@ -12,8 +12,8 @@ body:
     id: target_version
     attributes:
       label: Target Release Version
-      description: Must match `version.properties` and the upcoming Git tag (e.g. v0.1.0).
-      placeholder: "v0.1.0"
+      description: Must match `version.properties` and the upcoming Git tag (e.g. v0.2.1).
+      placeholder: "v0.2.1"
     validations:
       required: true
 
@@ -33,13 +33,15 @@ body:
       options:
         - label: "`bash harness.sh` passed (structure, zero-mockup, zero-API-key, no raw printStackTrace, Lint)"
           required: true
-        - label: "JVM & Robolectric suite passed (`ExampleUnitTest`, `ReleaseVersionTest`, `ExampleRobolectricTest`, `CalendarViewportTestHarness` CUJ_01–CUJ_22, `CalendarWorkManagerGlanceTest` CUJ_23–CUJ_27, `CalendarSyncDiagnosticsRobolectricTest` CUJ_28–CUJ_33)"
+        - label: "JVM & Robolectric suite passed (`ReleaseVersionTest`, `ExampleRobolectricTest`, `CalendarViewportTestHarness` CUJ_01–CUJ_22, `CalendarWorkManagerGlanceTest` CUJ_23–CUJ_28, `CalendarSyncDiagnosticsRobolectricTest` CUJ_29–CUJ_33, `HardeningI18nAndUpdateTest`, `WidgetDeleteRefreshTest`, `Material3OverhaulUiTest`, `EventTitleVisibilityTest`, `WidgetDarkModeThemeTest`)"
           required: true
         - label: "JaCoCo coverage report reviewed (`gradle :app:jacocoDebugUnitTestReport`) with no unexplained drop"
           required: true
+        - label: "Release Kotlin compilation passed (`gradle :app:compileReleaseKotlin`)"
+          required: true
         - label: "Android Lint Debug report reviewed with zero new critical errors"
           required: true
-        - label: "Dependency Vulnerability Review passed with zero high/critical advisories"
+        - label: "Dependency Vulnerability Review & CodeQL security workflows passed with zero high/critical advisories"
           required: true
 
   - type: checkboxes
@@ -61,11 +63,11 @@ body:
     attributes:
       label: Release Packaging & Governance Sign-Off
       options:
-        - label: "`version.properties` updated (`VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH`, `VERSION_CODE`)"
+        - label: "`version.properties` updated with strictly higher `VERSION_CODE` and SemVer components"
           required: true
         - label: "`CHANGELOG.md` updated with release date and categorized entries"
           required: true
-        - label: "Release workflow dry-run (`dry_run: true`) succeeded and SHA-256 checksums verified"
+        - label: "Signed Release APK/AAB, R8 `mapping.txt`, SHA-256 checksums, and Build Provenance Attestation verified on Draft Release"
         - label: "Zero open P0/P1 bugs targeting this milestone"
 
   - type: textarea

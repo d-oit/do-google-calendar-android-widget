@@ -130,6 +130,22 @@ internal class CalendarProviderDataSource(
                 CalendarContract.Instances.STATUS
             )
 
+            val safeStatusProjection = arrayOf(
+                CalendarContract.Instances.EVENT_ID,
+                CalendarContract.Instances.TITLE,
+                CalendarContract.Instances.DESCRIPTION,
+                CalendarContract.Instances.EVENT_LOCATION,
+                CalendarContract.Instances.BEGIN,
+                CalendarContract.Instances.END,
+                CalendarContract.Instances.ALL_DAY,
+                CalendarContract.Instances.CALENDAR_COLOR,
+                CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Instances.CALENDAR_ID,
+                CalendarContract.Instances.RRULE,
+                CalendarContract.Events.DELETED,
+                CalendarContract.Instances.STATUS
+            )
+
             val coreProjection = arrayOf(
                 CalendarContract.Instances.EVENT_ID,
                 CalendarContract.Instances.TITLE,
@@ -161,34 +177,17 @@ internal class CalendarProviderDataSource(
                 fullSelection = activeEventFilter
             }
 
-            val cursor = try {
-                context.contentResolver.query(
-                    uri,
-                    fullProjection,
-                    fullSelection,
-                    selectionArgs,
-                    "${CalendarContract.Instances.BEGIN} ASC"
-                )
-            } catch (e: IllegalArgumentException) {
-                AppLogger.w(AppLogger.TAG_REPO, "Extended Instances projection rejected; retrying with core projection", e)
-                context.contentResolver.query(
-                    uri,
-                    coreProjection,
-                    coreSelection,
-                    selectionArgs,
-                    "${CalendarContract.Instances.BEGIN} ASC"
-                )
-            } catch (e: SQLiteException) {
-                AppLogger.w(AppLogger.TAG_REPO, "SQLiteException on extended Instances projection; retrying with core projection", e)
-                context.contentResolver.query(
-                    uri,
-                    coreProjection,
-                    coreSelection,
-                    selectionArgs,
-                    "${CalendarContract.Instances.BEGIN} ASC"
-                )
-            }
+            val cursor = queryInstancesWithFallback(
+                uri = uri,
+                fullProjection = fullProjection,
+                safeStatusProjection = safeStatusProjection,
+                coreProjection = coreProjection,
+                fullSelection = fullSelection,
+                coreSelection = coreSelection,
+                selectionArgs = selectionArgs
+            )
 
+            var inactiveEventIds: Set<Long>? = null
             cursor?.use { c ->
                 val idIndex = c.getColumnIndex(CalendarContract.Instances.EVENT_ID)
                 val titleIndex = c.getColumnIndex(CalendarContract.Instances.TITLE)
@@ -207,14 +206,22 @@ internal class CalendarProviderDataSource(
                 val deletedIndex = c.getColumnIndex(CalendarContract.Events.DELETED)
                 val statusIndex = c.getColumnIndex(CalendarContract.Instances.STATUS)
 
+                val needsInactiveCrossCheck = deletedIndex == -1 || statusIndex == -1
+                if (needsInactiveCrossCheck) {
+                    inactiveEventIds = queryInactiveEventIds(calendarIds)
+                }
+
                 while (c.moveToNext()) {
                     val isDeleted = deletedIndex != -1 && !c.isNull(deletedIndex) && c.getInt(deletedIndex) != 0
                     val eventStatus = if (statusIndex != -1 && !c.isNull(statusIndex)) c.getInt(statusIndex) else null
-                    if (isDeleted || eventStatus == CalendarContract.Events.STATUS_CANCELED) {
+                    val eventIdLong = if (idIndex != -1 && !c.isNull(idIndex)) c.getLong(idIndex) else null
+                    if (isDeleted ||
+                        eventStatus == CalendarContract.Events.STATUS_CANCELED ||
+                        (eventIdLong != null && inactiveEventIds?.contains(eventIdLong) == true)
+                    ) {
                         continue
                     }
 
-                    val eventIdLong = if (idIndex != -1 && !c.isNull(idIndex)) c.getLong(idIndex) else null
                     val eventIdStr = eventIdLong?.toString() ?: ""
                     val title = if (titleIndex != -1) c.getString(titleIndex) ?: "(No title)" else "(No title)"
                     val desc = if (descIndex != -1) c.getString(descIndex) else null
@@ -301,6 +308,22 @@ internal class CalendarProviderDataSource(
                 CalendarContract.Events.STATUS
             )
 
+            val safeStatusProjection = arrayOf(
+                CalendarContract.Events._ID,
+                CalendarContract.Events.TITLE,
+                CalendarContract.Events.DESCRIPTION,
+                CalendarContract.Events.EVENT_LOCATION,
+                CalendarContract.Events.DTSTART,
+                CalendarContract.Events.DTEND,
+                CalendarContract.Events.ALL_DAY,
+                CalendarContract.Events.CALENDAR_COLOR,
+                CalendarContract.Events.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Events.CALENDAR_ID,
+                CalendarContract.Events.RRULE,
+                CalendarContract.Events.DELETED,
+                CalendarContract.Events.STATUS
+            )
+
             val coreProjection = arrayOf(
                 CalendarContract.Events._ID,
                 CalendarContract.Events.TITLE,
@@ -333,34 +356,17 @@ internal class CalendarProviderDataSource(
                 calendarIds.forEach { argsList.add(it.toString()) }
             }
 
-            val cursor = try {
-                context.contentResolver.query(
-                    CalendarContract.Events.CONTENT_URI,
-                    fullProjection,
-                    fullSelectionBuilder.toString(),
-                    argsList.toTypedArray(),
-                    "${CalendarContract.Events.DTSTART} ASC"
-                )
-            } catch (e: IllegalArgumentException) {
-                AppLogger.w(AppLogger.TAG_REPO, "Extended Events projection rejected; retrying with core projection", e)
-                context.contentResolver.query(
-                    CalendarContract.Events.CONTENT_URI,
-                    coreProjection,
-                    coreSelectionBuilder.toString(),
-                    argsList.toTypedArray(),
-                    "${CalendarContract.Events.DTSTART} ASC"
-                )
-            } catch (e: SQLiteException) {
-                AppLogger.w(AppLogger.TAG_REPO, "SQLiteException on extended Events projection; retrying with core projection", e)
-                context.contentResolver.query(
-                    CalendarContract.Events.CONTENT_URI,
-                    coreProjection,
-                    coreSelectionBuilder.toString(),
-                    argsList.toTypedArray(),
-                    "${CalendarContract.Events.DTSTART} ASC"
-                )
-            }
+            val argsArray = argsList.toTypedArray()
+            val cursor = queryEventsWithFallback(
+                fullProjection = fullProjection,
+                safeStatusProjection = safeStatusProjection,
+                coreProjection = coreProjection,
+                fullSelection = fullSelectionBuilder.toString(),
+                coreSelection = coreSelectionBuilder.toString(),
+                selectionArgs = argsArray
+            )
 
+            var inactiveEventIds: Set<Long>? = null
             cursor?.use { c ->
                 val idIdx = c.getColumnIndex(CalendarContract.Events._ID)
                 val titleIdx = c.getColumnIndex(CalendarContract.Events.TITLE)
@@ -379,14 +385,23 @@ internal class CalendarProviderDataSource(
                 val deletedIdx = c.getColumnIndex(CalendarContract.Events.DELETED)
                 val statusIdx = c.getColumnIndex(CalendarContract.Events.STATUS)
 
+                val needsInactiveCrossCheck = deletedIdx == -1 || statusIdx == -1
+                if (needsInactiveCrossCheck) {
+                    inactiveEventIds = queryInactiveEventIds(calendarIds)
+                }
+
                 while (c.moveToNext()) {
                     val isDeleted = deletedIdx != -1 && !c.isNull(deletedIdx) && c.getInt(deletedIdx) != 0
                     val eventStatus = if (statusIdx != -1 && !c.isNull(statusIdx)) c.getInt(statusIdx) else null
-                    if (isDeleted || eventStatus == CalendarContract.Events.STATUS_CANCELED) {
+                    val id = if (idIdx != -1 && !c.isNull(idIdx)) c.getLong(idIdx) else -1L
+                    if (id < 0L ||
+                        isDeleted ||
+                        eventStatus == CalendarContract.Events.STATUS_CANCELED ||
+                        inactiveEventIds?.contains(id) == true
+                    ) {
                         continue
                     }
 
-                    val id = c.getLong(idIdx)
                     val title = if (titleIdx != -1) c.getString(titleIdx) ?: "(No title)" else "(No title)"
                     val desc = if (descIdx != -1) c.getString(descIdx) else null
                     val loc = if (locIdx != -1) c.getString(locIdx) else null
@@ -443,5 +458,136 @@ internal class CalendarProviderDataSource(
             AppLogger.e(AppLogger.TAG_REPO, "Error querying CalendarContract.Events", e)
         }
         return events
+    }
+
+    private fun queryInstancesWithFallback(
+        uri: android.net.Uri,
+        fullProjection: Array<String>,
+        safeStatusProjection: Array<String>,
+        coreProjection: Array<String>,
+        fullSelection: String,
+        coreSelection: String?,
+        selectionArgs: Array<String>?
+    ): android.database.Cursor? {
+        return try {
+            context.contentResolver.query(
+                uri,
+                fullProjection,
+                fullSelection,
+                selectionArgs,
+                "${CalendarContract.Instances.BEGIN} ASC"
+            )
+        } catch (e: Exception) {
+            if (e !is IllegalArgumentException && e !is SQLiteException) throw e
+            AppLogger.w(AppLogger.TAG_REPO, "Extended Instances projection rejected; retrying with status-filtered projection", e)
+            try {
+                context.contentResolver.query(
+                    uri,
+                    safeStatusProjection,
+                    fullSelection,
+                    selectionArgs,
+                    "${CalendarContract.Instances.BEGIN} ASC"
+                )
+            } catch (e2: Exception) {
+                if (e2 !is IllegalArgumentException && e2 !is SQLiteException) throw e2
+                AppLogger.w(AppLogger.TAG_REPO, "Status-filtered Instances projection rejected; retrying with core projection", e2)
+                context.contentResolver.query(
+                    uri,
+                    coreProjection,
+                    coreSelection,
+                    selectionArgs,
+                    "${CalendarContract.Instances.BEGIN} ASC"
+                )
+            }
+        }
+    }
+
+    private fun queryEventsWithFallback(
+        fullProjection: Array<String>,
+        safeStatusProjection: Array<String>,
+        coreProjection: Array<String>,
+        fullSelection: String,
+        coreSelection: String,
+        selectionArgs: Array<String>
+    ): android.database.Cursor? {
+        return try {
+            context.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                fullProjection,
+                fullSelection,
+                selectionArgs,
+                "${CalendarContract.Events.DTSTART} ASC"
+            )
+        } catch (e: Exception) {
+            if (e !is IllegalArgumentException && e !is SQLiteException) throw e
+            AppLogger.w(AppLogger.TAG_REPO, "Extended Events projection rejected; retrying with status-filtered projection", e)
+            try {
+                context.contentResolver.query(
+                    CalendarContract.Events.CONTENT_URI,
+                    safeStatusProjection,
+                    fullSelection,
+                    selectionArgs,
+                    "${CalendarContract.Events.DTSTART} ASC"
+                )
+            } catch (e2: Exception) {
+                if (e2 !is IllegalArgumentException && e2 !is SQLiteException) throw e2
+                AppLogger.w(AppLogger.TAG_REPO, "Status-filtered Events projection rejected; retrying with core projection", e2)
+                context.contentResolver.query(
+                    CalendarContract.Events.CONTENT_URI,
+                    coreProjection,
+                    coreSelection,
+                    selectionArgs,
+                    "${CalendarContract.Events.DTSTART} ASC"
+                )
+            }
+        }
+    }
+
+    /**
+     * Queries event IDs marked deleted or canceled in [CalendarContract.Events] so core fallback
+     * projections on OEM providers still exclude soft-deleted or canceled items.
+     */
+    private fun queryInactiveEventIds(calendarIds: Set<Long>?): Set<Long> {
+        val inactiveIds = mutableSetOf<Long>()
+        val projection = arrayOf(
+            CalendarContract.Events._ID,
+            CalendarContract.Events.DELETED,
+            CalendarContract.Events.STATUS
+        )
+        val baseFilter =
+            "(${CalendarContract.Events.DELETED} != 0 OR ${CalendarContract.Events.STATUS} = ${CalendarContract.Events.STATUS_CANCELED})"
+        val args: Array<String>?
+        val selection = if (!calendarIds.isNullOrEmpty()) {
+            val placeholders = calendarIds.joinToString(",") { "?" }
+            args = calendarIds.map { it.toString() }.toTypedArray()
+            "$baseFilter AND ${CalendarContract.Events.CALENDAR_ID} IN ($placeholders)"
+        } else {
+            args = null
+            baseFilter
+        }
+        try {
+            context.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                projection,
+                selection,
+                args,
+                null
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(CalendarContract.Events._ID)
+                val deletedIdx = cursor.getColumnIndex(CalendarContract.Events.DELETED)
+                val statusIdx = cursor.getColumnIndex(CalendarContract.Events.STATUS)
+                while (cursor.moveToNext()) {
+                    val id = if (idIdx != -1 && !cursor.isNull(idIdx)) cursor.getLong(idIdx) else null
+                    val deleted = deletedIdx != -1 && !cursor.isNull(deletedIdx) && cursor.getInt(deletedIdx) != 0
+                    val status = if (statusIdx != -1 && !cursor.isNull(statusIdx)) cursor.getInt(statusIdx) else null
+                    if (id != null && (deleted || status == CalendarContract.Events.STATUS_CANCELED)) {
+                        inactiveIds.add(id)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            AppLogger.w(AppLogger.TAG_REPO, "Unable to cross-check inactive CalendarContract event IDs", e)
+        }
+        return inactiveIds
     }
 }

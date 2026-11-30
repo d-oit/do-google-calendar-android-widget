@@ -58,7 +58,7 @@ object CalendarSyncScheduler {
             .addTag(TAG_CALENDAR_SYNC)
             .build()
 
-        val policy = if (forceRefresh) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        val policy = ExistingWorkPolicy.REPLACE
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             UNIQUE_IMMEDIATE_SYNC_WORK,
             policy,

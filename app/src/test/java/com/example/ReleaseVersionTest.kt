@@ -79,9 +79,46 @@ class ReleaseVersionTest {
         val workflow = resolveRepoFile(".github/workflows/release.yml").readText()
         assertTrue("Expected id-token: write permission for OIDC attestation", workflow.contains("id-token: write"))
         assertTrue("Expected attestations: write permission for provenance", workflow.contains("attestations: write"))
-        assertTrue("Expected actions/attest-build-provenance step", workflow.contains("actions/attest-build-provenance@"))
+        assertTrue("Expected actions/attest-build-provenance@v4 step", workflow.contains("actions/attest-build-provenance@v4"))
         assertTrue("Expected SHA-256 checksums generation", workflow.contains("checksums-sha256.txt"))
         assertTrue("Expected Draft GitHub Release support", workflow.contains("draft:"))
         assertTrue("Expected trunk/hotfix ancestry verification", workflow.contains("origin/hotfix/*"))
+        assertTrue("Expected non-empty signed AAB verification", workflow.contains("Expected signed release AAB was not produced"))
+        assertTrue("Expected non-empty R8 mapping.txt verification", workflow.contains("Expected R8 mapping.txt was not produced"))
+    }
+
+    @Test
+    fun `ci and security workflows use upgraded GitHub Actions and enforce quality gates`() {
+        val ci = resolveRepoFile(".github/workflows/ci.yml").readText()
+        assertTrue(ci.contains("actions/checkout@v7"))
+        assertTrue(ci.contains("actions/setup-java@v6"))
+        assertTrue(ci.contains("gradle/actions/setup-gradle@v6"))
+        assertTrue(ci.contains("dorny/test-reporter@v3"))
+        assertTrue(ci.contains("actions/upload-artifact@v7"))
+        assertTrue(ci.contains("actions/dependency-review-action@v5"))
+        assertTrue(ci.contains("bump-version.sh patch --update-changelog --dry-run"))
+        assertTrue(ci.contains(":app:jacocoDebugUnitTestReport"))
+        assertTrue(ci.contains(":app:lintDebug"))
+        assertTrue(ci.contains(":app:compileReleaseKotlin"))
+
+        val security = resolveRepoFile(".github/workflows/security.yml").readText()
+        assertTrue(security.contains("actions/checkout@v7"))
+        assertTrue(security.contains("github/codeql-action/init@v4"))
+        assertTrue(security.contains("github/codeql-action/analyze@v4"))
+        assertTrue(security.contains("calendar_widget_db"))
+    }
+
+    @Test
+    fun `dependabot groups coupled libraries and changelog uses real repository compare links`() {
+        val dependabot = resolveRepoFile(".github/dependabot.yml").readText()
+        assertTrue("Expected coroutines group in dependabot.yml", dependabot.contains("org.jetbrains.kotlinx:kotlinx-coroutines-*"))
+        assertTrue("Expected okhttp group in dependabot.yml", dependabot.contains("com.squareup.okhttp3:*"))
+
+        val changelog = resolveRepoFile("CHANGELOG.md").readText()
+        assertTrue("Expected real repo URL in CHANGELOG.md", changelog.contains("d-oit/do-google-calendar-android-widget"))
+        assertTrue("Must not leave placeholder OWNER/REPO in CHANGELOG.md", !changelog.contains("github.com/OWNER/REPO"))
+
+        val readme = resolveRepoFile("README.md").readText()
+        assertTrue("README.md minSdk should match app/build.gradle.kts (minSdk 24)", readme.contains("minSdk 24"))
     }
 }
