@@ -70,7 +70,8 @@ jobs:
           build-mode: manual
 
       - name: Compile Android Kotlin targets
-        run: gradle :app:compileDebugKotlin :app:compileReleaseKotlin --stacktrace
+        run: gradle --stop
+          gradle clean :app:compileDebugKotlin :app:compileReleaseKotlin --stacktrace --no-configuration-cache --no-build-cache --rerun-tasks
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
