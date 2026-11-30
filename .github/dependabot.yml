@@ -7,8 +7,6 @@ updates:
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
     groups:
       androidx:
         patterns:
@@ -32,8 +30,6 @@ updates:
       day: "monday"
       time: "09:00"
     open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(ci)"
     groups:
       github-actions:
         patterns:
