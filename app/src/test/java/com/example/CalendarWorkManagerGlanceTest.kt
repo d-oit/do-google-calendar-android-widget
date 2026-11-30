@@ -4,9 +4,11 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.util.Log
 import android.widget.TextView
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.testing.unit.assertHasText
 import androidx.glance.testing.unit.hasTestTag
 import androidx.glance.testing.unit.hasText
@@ -27,8 +29,11 @@ import com.example.data.model.EventEntity
 import com.example.data.pref.WidgetPreferences
 import com.example.data.pref.WidgetPreferencesManager
 import com.example.data.repository.CalendarRepository
+import com.example.util.CalendarDateFormatter
 import com.example.widget.CalendarAgendaWidgetProvider
 import com.example.widget.CalendarGlanceWidgetContent
+import com.example.widget.GlanceLastSyncStatus
+import com.example.widget.GlanceSyncStatusStyle
 import com.example.widget.GlanceWidgetUpdater
 import com.example.widget.WidgetThemeHelper
 import com.example.worker.CalendarSyncScheduler
@@ -299,5 +304,122 @@ class CalendarWorkManagerGlanceTest {
         repository.setSyncErrorForTesting(AppError.CalendarQueryFailed("Outage"))
         repository.syncEvents(forceRefresh = true)
         assertEquals(persistedTimestamp, prefsManager.getLastSuccessfulSyncMillis())
+    }
+
+    @Test
+    fun `CUJ_28_glance_last_sync_status_component_and_timestamp_preservation`() = runBlocking<Unit> {
+        val now = 1_750_000_000_000L
+        val accentProvider = DayNightColorProvider(
+            day = Color(0xFF1A73E8),
+            night = Color(0xFF8AB4F8)
+        )
+        val textProvider = DayNightColorProvider(
+            day = Color(0xFF5F6368),
+            night = Color(0xFFC2CDDF)
+        )
+        val pillBgProvider = DayNightColorProvider(
+            day = Color(0xFFE8F0FE),
+            night = Color(0xFF1D3557)
+        )
+
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(240.dp, 80.dp))
+
+            // 1. Never synced state
+            provideComposable {
+                GlanceLastSyncStatus(
+                    lastSyncMillis = 0L,
+                    accentColor = accentProvider,
+                    textColor = textProvider,
+                    isSyncing = false,
+                    nowMillis = now
+                )
+            }
+            onNode(hasTestTag("glance_sync_status")).assertExists()
+            onNode(hasTestTag("glance_sync_dot")).assertExists()
+            onNode(hasTestTag("glance_sync_time_text"))
+                .assertHasText(context.getString(R.string.widget_sync_never))
+
+            // 2. Active sync in progress
+            provideComposable {
+                GlanceLastSyncStatus(
+                    lastSyncMillis = 0L,
+                    accentColor = accentProvider,
+                    textColor = textProvider,
+                    isSyncing = true,
+                    nowMillis = now
+                )
+            }
+            onNode(hasTestTag("glance_sync_time_text"))
+                .assertHasText(context.getString(R.string.widget_sync_in_progress))
+
+            // 3. Recently synced (< 60s)
+            provideComposable {
+                GlanceLastSyncStatus(
+                    lastSyncMillis = now - 15_000L,
+                    accentColor = accentProvider,
+                    textColor = textProvider,
+                    isSyncing = false,
+                    nowMillis = now
+                )
+            }
+            onNode(hasTestTag("glance_sync_time_text"))
+                .assertHasText(context.getString(R.string.widget_sync_just_now))
+
+            // 4. Older successful sync in PILL style
+            val twoHoursAgo = now - 2 * 3_600_000L
+            val expectedFull = CalendarDateFormatter.formatLastSyncIndicator(
+                context = context,
+                lastSyncMillis = twoHoursAgo,
+                nowMillis = now,
+                compact = false
+            )
+            provideComposable {
+                GlanceLastSyncStatus(
+                    lastSyncMillis = twoHoursAgo,
+                    accentColor = accentProvider,
+                    textColor = textProvider,
+                    containerColor = pillBgProvider,
+                    style = GlanceSyncStatusStyle.PILL,
+                    isSyncing = false,
+                    isCompact = false,
+                    nowMillis = now
+                )
+            }
+            onNode(hasTestTag("glance_sync_time_text")).assertHasText(expectedFull)
+
+            // 5. Compact formatting for narrow widgets
+            val expectedCompact = CalendarDateFormatter.formatLastSyncIndicator(
+                context = context,
+                lastSyncMillis = twoHoursAgo,
+                nowMillis = now,
+                compact = true
+            )
+            provideComposable {
+                GlanceLastSyncStatus(
+                    lastSyncMillis = twoHoursAgo,
+                    accentColor = accentProvider,
+                    textColor = textProvider,
+                    isSyncing = false,
+                    isCompact = true,
+                    nowMillis = now
+                )
+            }
+            onNode(hasTestTag("glance_sync_time_text")).assertHasText(expectedCompact)
+        }
+
+        // 6. GlanceWidgetUpdater without explicit timestamp preserves persisted last sync time
+        val observedTimestamps = mutableListOf<Long>()
+        GlanceWidgetUpdater.testUpdateObserver = { _, ts -> observedTimestamps.add(ts) }
+
+        prefsManager.setLastSuccessfulSyncMillis(0L)
+        GlanceWidgetUpdater.updateAllGlanceWidgets(context)
+        assertEquals(listOf(0L), observedTimestamps)
+
+        val savedSyncMillis = 1_740_000_000_000L
+        prefsManager.setLastSuccessfulSyncMillis(savedSyncMillis)
+        GlanceWidgetUpdater.updateAllGlanceWidgets(context)
+        assertEquals(listOf(0L, savedSyncMillis), observedTimestamps)
     }
 }

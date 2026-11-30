@@ -37,6 +37,13 @@ import com.example.data.repository.CalendarRepository
 import com.example.ui.CalendarViewModel
 import com.example.ui.ErrorAction
 import com.example.ui.UiEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.ui.components.EventDetailBottomSheet
+import com.example.ui.components.EventDetailSheetContent
+import com.example.ui.components.EventItemCard
 import com.example.ui.components.WidgetCustomizerControls
 import com.example.ui.components.WidgetPreviewCard
 import com.example.ui.theme.AgendaWidgetTheme
@@ -512,5 +519,124 @@ class Material3OverhaulUiTest {
                 localizedContext.getString(R.string.menu_reset_widget_defaults) == enValues[R.string.menu_reset_widget_defaults]
             )
         }
+    }
+
+    @Test
+    fun `tapping_agenda_item_opens_event_detail_bottom_sheet_with_location_and_description`() {
+        val now = System.currentTimeMillis()
+        val richEvent = EventEntity(
+            id = "detail_sheet_evt",
+            calendarId = "Engineering",
+            sourceCalendarId = 3L,
+            title = "Q4 Architecture & Roadmap Review",
+            location = "Building 4, Conf Room Alpine — https://meet.example.com/q4-review",
+            description = "Review quarterly reliability goals, widget sync metrics, and migration milestones.",
+            startMillis = now + 2 * 3_600_000L,
+            endMillis = now + 3 * 3_600_000L,
+            colorHex = "#1A73E8",
+            dayHeader = "TODAY",
+            isFirstOfDay = true,
+            isRecurring = true
+        )
+
+        var editedEvent: EventEntity? = null
+        var deletedEventId: String? = null
+
+        composeTestRule.setContent {
+            AgendaWidgetTheme(dynamicColor = false) {
+                var selectedEvent by remember { mutableStateOf<EventEntity?>(null) }
+
+                EventItemCard(
+                    event = richEvent,
+                    onClick = { selectedEvent = richEvent },
+                    onDelete = {}
+                )
+
+                selectedEvent?.let { event ->
+                    EventDetailBottomSheet(
+                        event = event,
+                        onDismiss = { selectedEvent = null },
+                        onEdit = {
+                            editedEvent = event
+                            selectedEvent = null
+                        },
+                        onDelete = { deletedEventId = event.id }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("event_detail_bottom_sheet").assertDoesNotExist()
+
+        // Tap the agenda item card to open the bottom sheet
+        composeTestRule.onNodeWithTag("event_item_card_${richEvent.id}").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("event_detail_bottom_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_title").assertTextEquals(richEvent.title)
+        composeTestRule.onNodeWithTag("event_detail_calendar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_recurring_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_when_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_location_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_location").assertTextEquals(richEvent.location!!)
+        composeTestRule.onNodeWithTag("event_detail_join_link_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_description_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_description").assertTextEquals(richEvent.description!!)
+
+        // Edit button triggers onEdit and dismisses sheet
+        composeTestRule.onNodeWithTag("edit_event_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(richEvent.id, editedEvent?.id)
+        composeTestRule.onNodeWithTag("event_detail_bottom_sheet").assertDoesNotExist()
+
+        // Re-open via tapping card and test delete confirmation + close
+        composeTestRule.onNodeWithTag("event_item_card_${richEvent.id}").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("delete_from_detail_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("event_detail_delete_confirm_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("confirm_delete_event_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(richEvent.id, deletedEventId)
+    }
+
+    @Test
+    fun `event_detail_sheet_omits_optional_sections_when_location_and_description_are_blank`() {
+        val now = System.currentTimeMillis()
+        val minimalEvent = EventEntity(
+            id = "minimal_detail_evt",
+            calendarId = "Personal",
+            sourceCalendarId = 1L,
+            title = "Quick Coffee",
+            location = null,
+            description = "   ",
+            startMillis = now + 3_600_000L,
+            endMillis = now + 5_400_000L,
+            colorHex = "#0F9D58",
+            dayHeader = "TODAY",
+            isFirstOfDay = true
+        )
+        var dismissed = false
+
+        composeTestRule.setContent {
+            AgendaWidgetTheme(dynamicColor = false) {
+                EventDetailSheetContent(
+                    event = minimalEvent,
+                    onDismiss = { dismissed = true },
+                    onDelete = {},
+                    onEdit = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("event_detail_title").assertTextEquals(minimalEvent.title)
+        composeTestRule.onNodeWithTag("event_detail_when_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_detail_location_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("event_detail_description_section").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("close_event_detail_btn").performClick()
+        assertTrue(dismissed)
     }
 }

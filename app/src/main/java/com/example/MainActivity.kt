@@ -115,7 +115,7 @@ import com.example.ui.components.AboutReleaseBottomSheet
 import com.example.ui.components.AddEventDialog
 import com.example.ui.components.AgendaScheduleContent
 import com.example.ui.components.CalendarPermissionRequestCard
-import com.example.ui.components.EventDetailDialog
+import com.example.ui.components.EventDetailBottomSheet
 import com.example.ui.components.SyncDiagnosticsBottomSheet
 import com.example.ui.components.WidgetCustomizerControls
 import com.example.ui.components.WidgetPinChooserDialog
@@ -842,9 +842,9 @@ fun CalendarMainScreen(
         )
     }
 
-    // Event Detail Dialog
+    // Event Detail Bottom Sheet
     uiState.selectedEventForDetails?.let { event ->
-        EventDetailDialog(
+        EventDetailBottomSheet(
             event = event,
             onDismiss = { viewModel.selectEvent(null) },
             onEdit = { viewModel.openEditEventDialog(event) },

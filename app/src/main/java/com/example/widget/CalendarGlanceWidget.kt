@@ -316,46 +316,16 @@ fun CalendarGlanceWidgetContent(
                     modifier = GlanceModifier.semantics { testTag = "glance_date_title" }
                 )
 
-                val syncStatusText = if (isSyncing) {
-                    context.getString(R.string.widget_sync_in_progress)
-                } else {
-                    CalendarDateFormatter.formatLastSyncIndicator(
-                        context = context,
-                        lastSyncMillis = lastSyncMillis,
-                        compact = isNarrow
-                    )
-                }
-                val syncDotProvider = when {
-                    isSyncing -> accentProvider
-                    lastSyncMillis > 0L -> DayNightColorProvider(
-                        day = Color(0xFF137333),
-                        night = Color(0xFF81C995)
-                    )
-                    else -> subtitleColorProvider
-                }
-                Row(
-                    modifier = GlanceModifier
-                        .padding(top = 1.dp)
-                        .semantics { testTag = "glance_sync_status" },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(6.dp)
-                            .cornerRadius(3.dp)
-                            .background(syncDotProvider)
-                    ) {}
-                    Spacer(modifier = GlanceModifier.width(4.dp))
-                    Text(
-                        text = syncStatusText,
-                        style = TextStyle(
-                            color = subtitleColorProvider,
-                            fontSize = (prefs.density.timeSp - 2f).coerceIn(9f, 11f).sp
-                        ),
-                        maxLines = 1,
-                        modifier = GlanceModifier.semantics { testTag = "glance_sync_time_text" }
-                    )
-                }
+                GlanceLastSyncStatus(
+                    lastSyncMillis = lastSyncMillis,
+                    accentColor = accentProvider,
+                    textColor = subtitleColorProvider,
+                    modifier = GlanceModifier.padding(top = 1.dp),
+                    isSyncing = isSyncing,
+                    isCompact = isNarrow,
+                    fontSizeSp = (prefs.density.timeSp - 2f).coerceIn(9f, 11f),
+                    style = GlanceSyncStatusStyle.INLINE
+                )
             }
 
             // 48dp accessible touch target for Add Event
@@ -383,6 +353,16 @@ fun CalendarGlanceWidgetContent(
             }
 
             // 48dp accessible touch target for Manual Refresh
+            val refreshContentDescription = if (lastSyncMillis > 0L) {
+                val fullTime = CalendarDateFormatter.formatLastSyncIndicator(
+                    context = context,
+                    lastSyncMillis = lastSyncMillis,
+                    compact = false
+                )
+                "${context.getString(R.string.widget_refresh_desc)} ($fullTime)"
+            } else {
+                "${context.getString(R.string.widget_refresh_desc)} (${context.getString(R.string.widget_sync_tooltip_never)})"
+            }
             Box(
                 modifier = GlanceModifier
                     .size(48.dp)
@@ -399,7 +379,7 @@ fun CalendarGlanceWidgetContent(
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_refresh),
-                        contentDescription = context.getString(R.string.widget_refresh_desc),
+                        contentDescription = refreshContentDescription,
                         colorFilter = ColorFilter.tint(accentProvider),
                         modifier = GlanceModifier.size(18.dp)
                     )
@@ -724,13 +704,15 @@ object GlanceWidgetUpdater {
 
     suspend fun updateAllGlanceWidgets(
         context: Context,
-        syncTimestampMillis: Long = System.currentTimeMillis()
+        syncTimestampMillis: Long? = null
     ): Int {
         val appContext = context.applicationContext
         return try {
+            val resolvedSyncMillis = syncTimestampMillis
+                ?: WidgetPreferencesManager.getInstance(appContext).getLastSuccessfulSyncMillis()
             val manager = GlanceAppWidgetManager(appContext)
             val glanceIds = manager.getGlanceIds(CalendarGlanceWidget::class.java)
-            testUpdateObserver?.invoke(glanceIds, syncTimestampMillis)
+            testUpdateObserver?.invoke(glanceIds, resolvedSyncMillis)
 
             val glanceWidget = CalendarGlanceWidget()
             for (glanceId in glanceIds) {
@@ -742,7 +724,7 @@ object GlanceWidgetUpdater {
                     prefs.toMutablePreferences().apply {
                         val nextRev = (this[CalendarGlanceWidget.KEY_SYNC_REVISION] ?: 0) + 1
                         this[CalendarGlanceWidget.KEY_SYNC_REVISION] = nextRev
-                        this[CalendarGlanceWidget.KEY_LAST_SYNC_MILLIS] = syncTimestampMillis
+                        this[CalendarGlanceWidget.KEY_LAST_SYNC_MILLIS] = resolvedSyncMillis
                         this[CalendarGlanceWidget.KEY_IS_SYNCING] = false
                     }
                 }
