@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -51,7 +51,7 @@ jobs:
 
       - name: Run unit, Robolectric tests & JaCoCo coverage
         run: |
-          gradle :app:jacocoDebugUnitTestReport --stacktrace
+          gradle :app:jacocoDebugUnitTestReport --stacktrace --no-configuration-cache --refresh-dependencies
 
       - name: Publish JUnit test results
         uses: dorny/test-reporter@v3
@@ -96,11 +96,11 @@ jobs:
 
       - name: Run Android Lint
         run: |
-          gradle :app:lintDebug --stacktrace
+          gradle :app:lintDebug --stacktrace --no-configuration-cache
 
       - name: Verify Release Kotlin Compilation
         run: |
-          gradle :app:compileReleaseKotlin --stacktrace
+          gradle :app:compileReleaseKotlin --stacktrace --no-configuration-cache
 
       - name: Upload JUnit test reports
         uses: actions/upload-artifact@v7
