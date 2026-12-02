@@ -284,4 +284,29 @@
     <string name="widget_empty_action_calendar">Kalender öffnen</string>
     <string name="widget_badge_now">JETZT</string>
     <string name="widget_badge_in_minutes">In %1$d Min.</string>
+
+    <!-- Glance Widget Configuration Activity -->
+    <string name="glance_configure_title">Glance-Widget konfigurieren</string>
+    <string name="glance_configure_subtitle">Wähle aus, welche Google-Kalender in diesem Widget erscheinen</string>
+    <string name="glance_configure_all_calendars_title">Alle Kalender anzeigen</string>
+    <string name="glance_configure_all_calendars_desc">Enthält automatisch alle synchronisierten Google- und Gerätekalender</string>
+    <string name="glance_configure_summary_all">Termine aus allen synchronisierten Kalendern werden angezeigt</string>
+    <string name="glance_configure_summary_selected">%1$d von %2$d Kalendern ausgewählt</string>
+    <string name="glance_configure_summary_none">Wähle mindestens einen Kalender aus, um Termine anzuzeigen</string>
+    <string name="glance_configure_section_google">Google-Kalender (%1$d)</string>
+    <string name="glance_configure_section_other">Weitere Gerätekalender (%1$d)</string>
+    <string name="glance_configure_search_placeholder">Kalender oder Konten suchen…</string>
+    <string name="glance_configure_select_all">Alle auswählen</string>
+    <string name="glance_configure_clear_all">Auswahl leeren</string>
+    <string name="glance_configure_badge_primary">Primär</string>
+    <string name="glance_configure_badge_sync_off">Sync aus</string>
+    <string name="glance_configure_empty_calendars_title">Keine Kalender gefunden</string>
+    <string name="glance_configure_empty_calendars_body">Android Calendar hat keine Google- oder Gerätekalender zurückgegeben. Füge in den Einstellungen ein Konto hinzu oder aktualisiere.</string>
+    <string name="glance_configure_refresh_desc">Kalender aktualisieren</string>
+    <string name="glance_configure_permission_title">Kalenderzugriff erforderlich</string>
+    <string name="glance_configure_permission_body">Erteile die Kalenderberechtigung, um deine Google-Kalender für dieses Glance-Widget auszuwählen.</string>
+    <string name="glance_configure_warning_no_selection">Wähle mindestens einen Kalender oder aktiviere „Alle Kalender anzeigen“ vor dem Speichern.</string>
+    <string name="glance_configure_save_widget">Widget speichern</string>
+    <string name="glance_configure_saving">Wird gespeichert…</string>
+    <string name="glance_configure_no_search_matches">Keine Kalender für „%1$s“</string>
 </resources>

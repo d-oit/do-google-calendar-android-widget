@@ -284,4 +284,29 @@
     <string name="widget_empty_action_calendar">Ouvrir Calendrier</string>
     <string name="widget_badge_now">EN COURS</string>
     <string name="widget_badge_in_minutes">Dans %1$dm</string>
+
+    <!-- Glance Widget Configuration Activity -->
+    <string name="glance_configure_title">Configurer le widget Glance</string>
+    <string name="glance_configure_subtitle">Choisissez les calendriers Google affichés dans ce widget</string>
+    <string name="glance_configure_all_calendars_title">Afficher tous les calendriers</string>
+    <string name="glance_configure_all_calendars_desc">Inclut automatiquement tous les calendriers Google et locaux synchronisés</string>
+    <string name="glance_configure_summary_all">Événements de tous les calendriers synchronisés affichés</string>
+    <string name="glance_configure_summary_selected">%1$d sur %2$d calendriers affichés</string>
+    <string name="glance_configure_summary_none">Sélectionnez au moins un calendrier pour afficher les événements</string>
+    <string name="glance_configure_section_google">Calendriers Google (%1$d)</string>
+    <string name="glance_configure_section_other">Autres calendriers de l\'appareil (%1$d)</string>
+    <string name="glance_configure_search_placeholder">Rechercher des calendriers ou comptes…</string>
+    <string name="glance_configure_select_all">Tout sélectionner</string>
+    <string name="glance_configure_clear_all">Effacer</string>
+    <string name="glance_configure_badge_primary">Principal</string>
+    <string name="glance_configure_badge_sync_off">Synchro désactivée</string>
+    <string name="glance_configure_empty_calendars_title">Aucun calendrier trouvé</string>
+    <string name="glance_configure_empty_calendars_body">Aucun calendrier Google ou local n\'a été renvoyé par Android Calendar. Ajoutez un compte dans les Paramètres ou actualisez.</string>
+    <string name="glance_configure_refresh_desc">Actualiser les calendriers</string>
+    <string name="glance_configure_permission_title">Accès au calendrier requis</string>
+    <string name="glance_configure_permission_body">Autorisez l\'accès au calendrier pour parcourir et choisir les calendriers Google affichés dans ce widget Glance.</string>
+    <string name="glance_configure_warning_no_selection">Sélectionnez au moins un calendrier ou activez « Afficher tous les calendriers » avant d\'enregistrer.</string>
+    <string name="glance_configure_save_widget">Enregistrer le widget</string>
+    <string name="glance_configure_saving">Enregistrement…</string>
+    <string name="glance_configure_no_search_matches">Aucun calendrier ne correspond à « %1$s »</string>
 </resources>

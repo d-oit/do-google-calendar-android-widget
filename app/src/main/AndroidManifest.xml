@@ -50,6 +50,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.GlanceWidgetConfigureActivity"
+            android:exported="true"
+            android:label="@string/glance_configure_title"
+            android:theme="@style/Theme.AgendaWidget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Home Screen Agenda Widget Provider (Classic Scrollable RemoteViews) -->
         <receiver
             android:name=".widget.CalendarAgendaWidgetProvider"

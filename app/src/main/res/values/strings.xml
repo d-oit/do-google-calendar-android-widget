@@ -284,4 +284,29 @@
     <string name="widget_empty_action_calendar">Open Calendar</string>
     <string name="widget_badge_now">NOW</string>
     <string name="widget_badge_in_minutes">In %1$dm</string>
+
+    <!-- Glance Widget Configuration Activity -->
+    <string name="glance_configure_title">Configure Glance Widget</string>
+    <string name="glance_configure_subtitle">Choose which Google Calendars appear in this widget</string>
+    <string name="glance_configure_all_calendars_title">Show all calendars</string>
+    <string name="glance_configure_all_calendars_desc">Automatically includes all synced Google and device calendars</string>
+    <string name="glance_configure_summary_all">Showing events from all synced calendars</string>
+    <string name="glance_configure_summary_selected">Showing %1$d of %2$d calendars</string>
+    <string name="glance_configure_summary_none">Select at least one calendar to show events</string>
+    <string name="glance_configure_section_google">Google Calendars (%1$d)</string>
+    <string name="glance_configure_section_other">Other Device Calendars (%1$d)</string>
+    <string name="glance_configure_search_placeholder">Search calendars or accounts…</string>
+    <string name="glance_configure_select_all">Select all</string>
+    <string name="glance_configure_clear_all">Clear</string>
+    <string name="glance_configure_badge_primary">Primary</string>
+    <string name="glance_configure_badge_sync_off">Sync off</string>
+    <string name="glance_configure_empty_calendars_title">No calendars found</string>
+    <string name="glance_configure_empty_calendars_body">No Google or device calendars were returned by Android Calendar. Add an account in Android Settings or refresh.</string>
+    <string name="glance_configure_refresh_desc">Refresh calendars</string>
+    <string name="glance_configure_permission_title">Calendar access required</string>
+    <string name="glance_configure_permission_body">Grant Calendar permission to browse and choose which Google Calendars appear in this Glance widget.</string>
+    <string name="glance_configure_warning_no_selection">Select at least one calendar or enable \"Show all calendars\" before saving.</string>
+    <string name="glance_configure_save_widget">Save Widget</string>
+    <string name="glance_configure_saving">Saving…</string>
+    <string name="glance_configure_no_search_matches">No calendars match \"%1$s\"</string>
 </resources>

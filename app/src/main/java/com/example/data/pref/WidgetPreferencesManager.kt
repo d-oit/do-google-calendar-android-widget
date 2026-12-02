@@ -102,6 +102,11 @@ data class WidgetPreferences(
     val showCalendarName: Boolean = true
 )
 
+data class GlanceCalendarFilter(
+    val isAllCalendarsSelected: Boolean = true,
+    val selectedCalendarIds: Set<Long> = emptySet()
+)
+
 class WidgetPreferencesManager(private val context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -200,6 +205,57 @@ class WidgetPreferencesManager(private val context: Context) {
         )
     }
 
+    fun getGlanceCalendarFilter(appWidgetId: Int): GlanceCalendarFilter? {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return null
+        val configuredKey = "$KEY_GLANCE_CONFIGURED_PREFIX$appWidgetId"
+        if (!prefs.getBoolean(configuredKey, false)) return null
+        val allCals = prefs.getBoolean("$KEY_GLANCE_ALL_CALS_PREFIX$appWidgetId", true)
+        val idStrings = prefs.getStringSet("$KEY_GLANCE_CAL_IDS_PREFIX$appWidgetId", emptySet()) ?: emptySet()
+        val ids = idStrings.mapNotNull { it.toLongOrNull() }.toSet()
+        return GlanceCalendarFilter(
+            isAllCalendarsSelected = allCals,
+            selectedCalendarIds = ids
+        )
+    }
+
+    fun resolveEffectiveGlanceCalendarFilter(appWidgetId: Int): GlanceCalendarFilter {
+        getGlanceCalendarFilter(appWidgetId)?.let { return it }
+        val global = getPreferences()
+        return GlanceCalendarFilter(
+            isAllCalendarsSelected = global.isAllCalendarsSelected,
+            selectedCalendarIds = global.selectedCalendarIds
+        )
+    }
+
+    fun setGlanceCalendarFilter(appWidgetId: Int, filter: GlanceCalendarFilter) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        prefs.edit().apply {
+            putBoolean("$KEY_GLANCE_CONFIGURED_PREFIX$appWidgetId", true)
+            putBoolean("$KEY_GLANCE_ALL_CALS_PREFIX$appWidgetId", filter.isAllCalendarsSelected)
+            putStringSet(
+                "$KEY_GLANCE_CAL_IDS_PREFIX$appWidgetId",
+                filter.selectedCalendarIds.map { it.toString() }.toSet()
+            )
+            apply()
+        }
+        AppLogger.d(
+            AppLogger.TAG_PREFS,
+            "Saved Glance widgetId=$appWidgetId calendar filter: all=${filter.isAllCalendarsSelected}, count=${filter.selectedCalendarIds.size}"
+        )
+        notifyWidgetsChanged(debounced = false)
+    }
+
+    fun clearGlanceWidgetConfig(appWidgetId: Int) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        prefs.edit().apply {
+            remove("$KEY_GLANCE_CONFIGURED_PREFIX$appWidgetId")
+            remove("$KEY_GLANCE_ALL_CALS_PREFIX$appWidgetId")
+            remove("$KEY_GLANCE_CAL_IDS_PREFIX$appWidgetId")
+            apply()
+        }
+        AppLogger.d(AppLogger.TAG_PREFS, "Cleared Glance widget config for widgetId=$appWidgetId")
+    }
+
     /**
      * Invalidates Classic RemoteViews widgets and Jetpack Glance widgets.
      * When [debounced] is true (e.g., slider drags), rapid updates are coalesced over 150ms
@@ -271,6 +327,9 @@ class WidgetPreferencesManager(private val context: Context) {
         private const val KEY_TIME_DISPLAY_MODE = "pref_time_display_mode"
         private const val KEY_SHOW_CALENDAR_NAME = "pref_show_calendar_name"
         private const val KEY_LAST_SUCCESSFUL_SYNC_MILLIS = "pref_last_successful_sync_millis"
+        private const val KEY_GLANCE_CONFIGURED_PREFIX = "pref_glance_configured_"
+        private const val KEY_GLANCE_ALL_CALS_PREFIX = "pref_glance_all_cals_"
+        private const val KEY_GLANCE_CAL_IDS_PREFIX = "pref_glance_cal_ids_"
 
         @Volatile
         private var instance: WidgetPreferencesManager? = null

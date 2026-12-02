@@ -7,7 +7,7 @@
     android:targetCellHeight="3"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_calendar_agenda"
-    android:configure="com.example.MainActivity"
+    android:configure="com.example.widget.GlanceWidgetConfigureActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"

@@ -16,6 +16,7 @@ import com.example.data.model.CalendarSyncDiagnostics
 import com.example.data.model.EventEntity
 import com.example.data.model.OperationResult
 import com.example.data.model.SyncRepairReport
+import com.example.data.pref.GlanceCalendarFilter
 import com.example.data.pref.WidgetPreferences
 import com.example.data.pref.WidgetPreferencesManager
 import com.example.util.AppLogger
@@ -156,10 +157,18 @@ class CalendarRepository(
 
     /**
      * Synchronous query for AppWidget and initial loads.
-     * Returns genuine events filtered strictly by [WidgetPreferences].
+     * Returns genuine events filtered strictly by [WidgetPreferences] and optional per-widget [calendarFilterOverride].
      */
-    fun getUpcomingEventsSync(): List<EventEntity> {
-        val prefs = preferencesManager.getPreferences()
+    fun getUpcomingEventsSync(calendarFilterOverride: GlanceCalendarFilter? = null): List<EventEntity> {
+        val basePrefs = preferencesManager.getPreferences()
+        val prefs = if (calendarFilterOverride != null) {
+            basePrefs.copy(
+                isAllCalendarsSelected = calendarFilterOverride.isAllCalendarsSelected,
+                selectedCalendarIds = calendarFilterOverride.selectedCalendarIds
+            )
+        } else {
+            basePrefs
+        }
         val now = System.currentTimeMillis()
         val threshold = getStartOfTodayMillis(now)
         val cached = eventDao.getUpcomingEventsSync(threshold)

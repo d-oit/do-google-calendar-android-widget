@@ -21,6 +21,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -70,6 +71,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.db.AppDatabase
 import com.example.data.model.EventEntity
+import com.example.data.pref.GlanceCalendarFilter
 import com.example.data.pref.WidgetPreferences
 import com.example.data.pref.WidgetPreferencesManager
 import com.example.data.repository.CalendarRepository
@@ -89,9 +91,15 @@ class CalendarGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appContext = context.applicationContext
         val prefsManager = WidgetPreferencesManager.getInstance(appContext)
+        val appWidgetId = try {
+            GlanceAppWidgetManager(appContext).getAppWidgetId(id)
+        } catch (e: Exception) {
+            AppLogger.w(AppLogger.TAG_WIDGET, "Unable to resolve appWidgetId for glanceId=$id", e)
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        }
         val initialDataRevision = prefsManager.widgetDataRevision.value
         val initialSnapshot = withContext(Dispatchers.IO) {
-            loadWidgetSnapshot(appContext)
+            loadWidgetSnapshot(appContext, appWidgetId, glanceFilter = null)
         }
 
         provideContent {
@@ -100,25 +108,29 @@ class CalendarGlanceWidget : GlanceAppWidget() {
             val syncRevision = glancePrefs[KEY_SYNC_REVISION] ?: 0
             val glanceSyncMillis = glancePrefs[KEY_LAST_SYNC_MILLIS] ?: 0L
             val isSyncing = glancePrefs[KEY_IS_SYNCING] ?: false
+            val glanceFilter = extractCalendarFilter(glancePrefs)
 
             var snapshot by remember { mutableStateOf(initialSnapshot) }
             var loadedDataRevision by remember { mutableLongStateOf(initialDataRevision) }
             var loadedSyncRevision by remember { mutableIntStateOf(syncRevision) }
             var loadedSyncMillis by remember { mutableLongStateOf(glanceSyncMillis) }
+            var loadedFilter by remember { mutableStateOf<GlanceCalendarFilter?>(null) }
 
-            LaunchedEffect(liveDataRevision, syncRevision, glanceSyncMillis) {
+            LaunchedEffect(liveDataRevision, syncRevision, glanceSyncMillis, glanceFilter) {
                 if (liveDataRevision != loadedDataRevision ||
                     syncRevision != loadedSyncRevision ||
-                    glanceSyncMillis != loadedSyncMillis
+                    glanceSyncMillis != loadedSyncMillis ||
+                    glanceFilter != loadedFilter
                 ) {
                     val revisionBeforeLoad = prefsManager.widgetDataRevision.value
                     val refreshed = withContext(Dispatchers.IO) {
-                        loadWidgetSnapshot(appContext)
+                        loadWidgetSnapshot(appContext, appWidgetId, glanceFilter)
                     }
                     snapshot = refreshed
                     loadedDataRevision = revisionBeforeLoad
                     loadedSyncRevision = syncRevision
                     loadedSyncMillis = glanceSyncMillis
+                    loadedFilter = glanceFilter
                 }
             }
 
@@ -173,10 +185,15 @@ class CalendarGlanceWidget : GlanceAppWidget() {
         val lastSyncMillis: Long
     )
 
-    private fun loadWidgetSnapshot(context: Context): GlanceWidgetSnapshot {
+    private fun loadWidgetSnapshot(
+        context: Context,
+        appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+        glanceFilter: GlanceCalendarFilter? = null
+    ): GlanceWidgetSnapshot {
         val prefsManager = WidgetPreferencesManager.getInstance(context)
         val prefs = prefsManager.getPreferences()
         val theme = WidgetThemeHelper.resolveColors(context, prefs)
+        val effectiveFilter = glanceFilter ?: prefsManager.getGlanceCalendarFilter(appWidgetId)
         val repo = runCatching { CalendarApp.instance.repository }.getOrElse {
             CalendarRepository(
                 context,
@@ -185,7 +202,7 @@ class CalendarGlanceWidget : GlanceAppWidget() {
             )
         }
         val events = try {
-            repo.getUpcomingEventsSync()
+            repo.getUpcomingEventsSync(calendarFilterOverride = effectiveFilter)
         } catch (e: Exception) {
             AppLogger.w(AppLogger.TAG_WIDGET, "Failed loading events for Glance widget", e)
             emptyList()
@@ -203,6 +220,22 @@ class CalendarGlanceWidget : GlanceAppWidget() {
         val KEY_SYNC_REVISION = intPreferencesKey("glance_sync_revision")
         val KEY_LAST_SYNC_MILLIS = longPreferencesKey("glance_last_sync_millis")
         val KEY_IS_SYNCING = booleanPreferencesKey("glance_is_syncing")
+        val KEY_HAS_CUSTOM_CALENDAR_FILTER = booleanPreferencesKey("glance_has_custom_calendar_filter")
+        val KEY_ALL_CALENDARS = booleanPreferencesKey("glance_all_calendars")
+        val KEY_SELECTED_CALENDAR_IDS = stringSetPreferencesKey("glance_selected_calendar_ids")
+
+        fun extractCalendarFilter(prefs: Preferences): GlanceCalendarFilter? {
+            val hasCustom = prefs[KEY_HAS_CUSTOM_CALENDAR_FILTER] ?: false
+            if (!hasCustom) return null
+            val allCalendars = prefs[KEY_ALL_CALENDARS] ?: true
+            val selectedIds = (prefs[KEY_SELECTED_CALENDAR_IDS] ?: emptySet())
+                .mapNotNull { it.toLongOrNull() }
+                .toSet()
+            return GlanceCalendarFilter(
+                isAllCalendarsSelected = allCalendars,
+                selectedCalendarIds = selectedIds
+            )
+        }
     }
 }
 
