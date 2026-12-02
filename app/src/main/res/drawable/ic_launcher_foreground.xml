@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/app_icon_agenda_modern"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="432"
+    android:viewportHeight="432">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M147,62h36v92h-36z M249,62h36v92h-36z M134,112h164a42,42 0,0 1,42 42v174a42,42 0,0 1,-42 42h-164a42,42 0,0 1,-42 -42v-174a42,42 0,0 1,42 -42z" />
+    <path android:fillColor="#293A9B"
+        android:pathData="M132.5,174h167a6.5,6.5 0,0 1,0 13h-167a6.5,6.5 0,0 1,0 -13z" />
+    <path android:fillColor="#4352DC"
+        android:pathData="M136,219h65a10,10 0,0 1,10 10v8a10,10 0,0 1,-10 10h-65a10,10 0,0 1,-10 -10v-8a10,10 0,0 1,10 -10z" />
+    <path android:fillColor="#FF896F"
+        android:pathData="M218,219h16a8,8 0,0 1,8 8v48a8,8 0,0 1,-8 8h-16a8,8 0,0 1,-8 -8v-48a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#4ACDE1"
+        android:pathData="M136,376h160a10,10 0,0 1,10 10v8a10,10 0,0 1,-10 10h-160a10,10 0,0 1,-10 -10v-8a10,10 0,0 1,10 -10z" />
+</vector>
