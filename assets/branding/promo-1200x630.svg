@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#161E48"/><stop offset=".58" stop-color="#3F41BF"/><stop offset="1" stop-color="#6F3EDC"/></linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4352DC"/><stop offset="1" stop-color="#7E4FEB"/></linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <text x="84" y="208" font-family="Inter, Arial, sans-serif" font-size="76" font-weight="700" fill="#fff">d.o.it Agenda</text>
+  <text x="88" y="276" font-family="Inter, Arial, sans-serif" font-size="34" fill="#E2E7FF">Your day. At a glance.</text>
+  <g font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#fff">
+    <rect x="88" y="344" width="188" height="48" rx="24" fill="#28316E" stroke="#96A5FF"/><text x="105" y="375">Native Android</text>
+    <rect x="296" y="344" width="158" height="48" rx="24" fill="#28316E" stroke="#96A5FF"/><text x="313" y="375">Privacy first</text>
+    <rect x="474" y="344" width="256" height="48" rx="24" fill="#28316E" stroke="#96A5FF"/><text x="491" y="375">Home-screen widgets</text>
+  </g>
+  <rect x="778" y="108" width="390" height="390" rx="82" fill="#000" opacity=".22" filter="url(#shadow)"/>
+  <rect x="775" y="104" width="390" height="390" rx="76" fill="url(#tile)"/>
+  <g fill="#fff"><rect x="922" y="164" width="36" height="92" rx="18"/><rect x="1024" y="164" width="36" height="92" rx="18"/><rect x="867" y="214" width="248" height="258" rx="42"/></g>
+  <rect x="901" y="276" width="180" height="13" rx="6.5" fill="#293A9B"/>
+  <rect x="901" y="321" width="85" height="28" rx="10" fill="#4352DC"/>
+  <rect x="993" y="320" width="16" height="64" rx="8" fill="#FF896F"/>
+  <rect x="901" y="478" width="180" height="28" rx="10" fill="#4ACDE1"/>
+</svg>
