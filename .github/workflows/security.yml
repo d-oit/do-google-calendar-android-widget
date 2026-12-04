@@ -41,6 +41,9 @@ jobs:
     name: CodeQL Analysis (Java / Kotlin)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: gradle-build-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
 
     steps:
       - name: Checkout repository
@@ -52,8 +55,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle from the project wrapper
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.3'
 
       - name: Restore debug keystore
         run: |
@@ -68,7 +73,8 @@ jobs:
           build-mode: manual
 
       - name: Compile Android Kotlin targets
-        run: gradle --stop
+        run: |
+          gradle --stop
           gradle clean :app:compileDebugKotlin :app:compileReleaseKotlin --stacktrace --no-configuration-cache --no-build-cache --rerun-tasks
 
       - name: Perform CodeQL Analysis
