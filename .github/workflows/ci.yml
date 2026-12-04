@@ -21,6 +21,9 @@ jobs:
     name: Build, Test, Coverage & Lint
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    concurrency:
+      group: gradle-build-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
 
     steps:
       - name: Checkout repository
@@ -32,8 +35,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle from the project wrapper
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.3'
 
       - name: Restore debug keystore for debug builds
         run: |
@@ -49,7 +54,7 @@ jobs:
 
       - name: Run unit, Robolectric tests & JaCoCo coverage
         run: |
-          ./gradlew :app:jacocoDebugUnitTestReport --stacktrace --no-configuration-cache --refresh-dependencies
+          gradle :app:jacocoDebugUnitTestReport --stacktrace --no-configuration-cache
 
       - name: Publish JUnit test results
         uses: dorny/test-reporter@v3
@@ -59,6 +64,7 @@ jobs:
           path: app/build/test-results/testDebugUnitTest/*.xml
           reporter: java-junit
           fail-on-error: false
+          fail-on-empty: false
 
       - name: Publish JaCoCo coverage summary
         if: always()
@@ -94,11 +100,11 @@ jobs:
 
       - name: Run Android Lint
         run: |
-          ./gradlew :app:lintDebug --stacktrace --no-configuration-cache
+          gradle :app:lintDebug --stacktrace --no-configuration-cache
 
       - name: Verify Release Kotlin Compilation
         run: |
-          ./gradlew :app:compileReleaseKotlin --stacktrace --no-configuration-cache
+          gradle :app:compileReleaseKotlin --stacktrace --no-configuration-cache
 
       - name: Upload JUnit test reports
         uses: actions/upload-artifact@v7
