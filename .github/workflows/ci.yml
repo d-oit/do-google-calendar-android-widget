@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   verify-and-test:
-    name: Build, Test, Coverage & Lint
+    name: Build, Test, Coverage, Verify & Lint
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -46,12 +46,16 @@ jobs:
 
       - name: Run static safety & version structure checks
         run: |
-          bash harness.sh --static-only
-          bash scripts/bump-version.sh patch --update-changelog --dry-run
+          mkdir -p ci-logs
+          set -o pipefail
+          bash harness.sh --static-only 2>&1 | tee ci-logs/static-harness.log
+          bash scripts/bump-version.sh patch --update-changelog --dry-run 2>&1 | tee ci-logs/bump-dry-run.log
 
       - name: Run unit, Robolectric tests & JaCoCo coverage
         run: |
-          gradle :app:jacocoDebugUnitTestReport --stacktrace --no-configuration-cache --refresh-dependencies
+          mkdir -p ci-logs
+          set -o pipefail
+          gradle :app:jacocoDebugUnitTestReport --stacktrace --no-configuration-cache --refresh-dependencies 2>&1 | tee ci-logs/gradle-unit-tests.log
 
       - name: Publish JUnit test results
         uses: dorny/test-reporter@v3
@@ -96,11 +100,29 @@ jobs:
 
       - name: Run Android Lint
         run: |
-          gradle :app:lintDebug --stacktrace --no-configuration-cache
+          mkdir -p ci-logs
+          set -o pipefail
+          gradle :app:lintDebug --stacktrace --no-configuration-cache 2>&1 | tee ci-logs/gradle-lint.log
 
-      - name: Verify Release Kotlin Compilation
+      - name: Verify Release Kotlin Compilation & Debug APK Signature/Metadata
         run: |
-          gradle :app:compileReleaseKotlin --stacktrace --no-configuration-cache
+          mkdir -p ci-logs ci-debug-artifacts
+          set -o pipefail
+          gradle :app:compileReleaseKotlin :app:assembleDebug --stacktrace --no-configuration-cache 2>&1 | tee ci-logs/gradle-compile-and-apk.log
+          APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+          cp "$APK_PATH" ci-debug-artifacts/
+          bash scripts/verify-release-artifacts.sh --dir ci-debug-artifacts --mode debug-fallback --require-tools 2>&1 | tee ci-logs/artifact-verify.log
+
+      - name: Upload CI build & verification logs
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ci-build-and-verify-logs
+          path: |
+            ci-logs/
+            ci-debug-artifacts/verification-report.txt
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Upload JUnit test reports
         uses: actions/upload-artifact@v7

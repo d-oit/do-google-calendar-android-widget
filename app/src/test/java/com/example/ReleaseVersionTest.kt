@@ -85,6 +85,11 @@ class ReleaseVersionTest {
         assertTrue("Expected trunk/hotfix ancestry verification", workflow.contains("origin/hotfix/*"))
         assertTrue("Expected non-empty signed AAB verification", workflow.contains("Expected signed release AAB was not produced"))
         assertTrue("Expected non-empty R8 mapping.txt verification", workflow.contains("Expected R8 mapping.txt was not produced"))
+        assertTrue("Expected artifact & signature verification script", workflow.contains("scripts/verify-release-artifacts.sh"))
+        assertTrue("Expected E2E emulator smoke job", workflow.contains("e2e-emulator-smoke"))
+        assertTrue("Expected logcat capture during E2E smoke", workflow.contains("adb logcat"))
+        assertTrue("Expected Google Play production environment gate", workflow.contains("name: production"))
+        assertTrue("Expected Google Play upload action", workflow.contains("r0adkll/upload-google-play@v1"))
     }
 
     @Test
@@ -97,6 +102,7 @@ class ReleaseVersionTest {
         assertTrue(ci.contains("actions/upload-artifact@v7"))
         assertTrue(ci.contains("actions/dependency-review-action@v5"))
         assertTrue(ci.contains("bump-version.sh patch --update-changelog --dry-run"))
+        assertTrue(ci.contains("scripts/verify-release-artifacts.sh"))
         assertTrue(ci.contains(":app:jacocoDebugUnitTestReport"))
         assertTrue(ci.contains(":app:lintDebug"))
         assertTrue(ci.contains(":app:compileReleaseKotlin"))

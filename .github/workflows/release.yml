@@ -22,10 +22,31 @@ on:
         type: boolean
         default: false
       dry_run:
-        description: 'Verify build, checksums, and reports without creating a GitHub Release or provenance attestation'
+        description: 'Verify build, E2E, signatures, checksums, and logs without publishing or attesting'
         required: false
         type: boolean
         default: false
+      skip_e2e:
+        description: 'Skip Android emulator E2E smoke test job (only for emergency dry-run debugging)'
+        required: false
+        type: boolean
+        default: false
+      play_track:
+        description: 'Optional Google Play track promotion after GitHub Release (requires production environment approval)'
+        required: false
+        type: choice
+        default: 'none'
+        options:
+          - none
+          - internal
+          - alpha
+          - beta
+          - production
+      play_rollout_fraction:
+        description: 'Staged rollout fraction (0.05 to 1.0) when play_track is production'
+        required: false
+        type: string
+        default: '0.1'
 
 concurrency:
   group: release-${{ github.ref }}
@@ -38,10 +59,17 @@ permissions:
   attestations: write
 
 jobs:
-  release:
-    name: Verify, Build, Attest & Draft Release
+  verify-and-test:
+    name: 1. Validate Version, Static Gates, Unit/Robolectric & Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 35
+    outputs:
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      version: ${{ steps.version.outputs.version }}
+      base_version: ${{ steps.version.outputs.base_version }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+      is_draft: ${{ steps.version.outputs.is_draft }}
 
     steps:
       - name: Checkout repository
@@ -72,7 +100,6 @@ jobs:
           VERSION_STRIPPED="${RELEASE_TAG#v}"
           BASE_VERSION="${VERSION_STRIPPED%%-*}"
 
-          # Read version.properties safely
           VERSION_MAJOR=$(grep -E '^VERSION_MAJOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
           VERSION_MINOR=$(grep -E '^VERSION_MINOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
           VERSION_PATCH=$(grep -E '^VERSION_PATCH=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
@@ -166,13 +193,15 @@ jobs:
             base64 -d debug.keystore.base64 > debug.keystore
           fi
 
-      - name: Run static harness, tests, coverage, lint & release compile
+      - name: Run static harness, Robolectric tests, JaCoCo coverage, Lint & release compile
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          bash harness.sh --static-only
-          bash scripts/bump-version.sh patch --update-changelog --dry-run
-          gradle :app:jacocoDebugUnitTestReport :app:lintDebug :app:compileReleaseKotlin --stacktrace
+          mkdir -p ci-logs
+          set -o pipefail
+          bash harness.sh --static-only 2>&1 | tee ci-logs/static-harness.log
+          bash scripts/bump-version.sh patch --update-changelog --dry-run 2>&1 | tee ci-logs/bump-dry-run.log
+          gradle :app:jacocoDebugUnitTestReport :app:lintDebug :app:compileReleaseKotlin --stacktrace 2>&1 | tee ci-logs/gradle-verify.log
 
       - name: Publish JUnit release verification report
         uses: dorny/test-reporter@v3
@@ -183,6 +212,52 @@ jobs:
           reporter: java-junit
           fail-on-error: true
 
+      - name: Upload verification logs, coverage & lint reports
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-verify-logs-${{ steps.version.outputs.release_tag }}
+          path: |
+            ci-logs/
+            app/build/reports/jacoco/jacocoDebugUnitTestReport/
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          retention-days: 30
+          if-no-files-found: warn
+
+  build-and-verify:
+    name: 2. Build Signed APK/AAB, Verify Signatures & Attest Provenance
+    needs: verify-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      signing_mode: ${{ steps.build_artifacts.outputs.signing_mode }}
+      apk_filename: ${{ steps.build_artifacts.outputs.apk_filename }}
+      aab_filename: ${{ steps.build_artifacts.outputs.aab_filename }}
+      mapping_filename: ${{ steps.build_artifacts.outputs.mapping_filename }}
+      provenance_url: ${{ steps.provenance.outputs.attestation-url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Restore debug keystore
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
       - name: Build Android release artifacts (Signed with Debug Fallback)
         id: build_artifacts
         env:
@@ -190,9 +265,10 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.verify-and-test.outputs.version }}
         run: |
-          mkdir -p release-artifacts
+          mkdir -p release-artifacts ci-logs
+          set -o pipefail
 
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_STORE_PASSWORD" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "Release signing secrets detected. Building signed Release APK and AAB..."
@@ -203,7 +279,7 @@ jobs:
             export STORE_PASSWORD="$ANDROID_STORE_PASSWORD"
             export KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
 
-            gradle :app:assembleRelease :app:bundleRelease --stacktrace
+            gradle :app:assembleRelease :app:bundleRelease --stacktrace --info 2>&1 | tee ci-logs/gradle-release-build.log
 
             APK_PATH=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
             AAB_PATH=$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' | head -n 1)
@@ -222,22 +298,33 @@ jobs:
               exit 1
             fi
 
-            cp "$APK_PATH" "release-artifacts/agenda-widget-${VERSION}-release.apk"
-            cp "$AAB_PATH" "release-artifacts/agenda-widget-${VERSION}-release.aab"
-            cp "$MAPPING_PATH" "release-artifacts/agenda-widget-${VERSION}-mapping.txt"
+            APK_NAME="agenda-widget-${VERSION}-release.apk"
+            AAB_NAME="agenda-widget-${VERSION}-release.aab"
+            MAPPING_NAME="agenda-widget-${VERSION}-mapping.txt"
+
+            cp "$APK_PATH" "release-artifacts/${APK_NAME}"
+            cp "$AAB_PATH" "release-artifacts/${AAB_NAME}"
+            cp "$MAPPING_PATH" "release-artifacts/${MAPPING_NAME}"
             echo "signing_mode=signed-release" >> "$GITHUB_OUTPUT"
-            echo "attest_subjects=release-artifacts/agenda-widget-${VERSION}-release.apk,release-artifacts/agenda-widget-${VERSION}-release.aab" >> "$GITHUB_OUTPUT"
+            echo "apk_filename=${APK_NAME}" >> "$GITHUB_OUTPUT"
+            echo "aab_filename=${AAB_NAME}" >> "$GITHUB_OUTPUT"
+            echo "mapping_filename=${MAPPING_NAME}" >> "$GITHUB_OUTPUT"
+            echo "attest_subjects=release-artifacts/${APK_NAME},release-artifacts/${AAB_NAME}" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_PASSWORD) are not configured. Falling back to verified Debug APK."
-            gradle :app:assembleDebug --stacktrace
+            gradle :app:assembleDebug --stacktrace --info 2>&1 | tee ci-logs/gradle-release-build.log
             APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
             if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
               echo "::error::Expected debug fallback APK was not produced."
               exit 1
             fi
-            cp "$APK_PATH" "release-artifacts/agenda-widget-${VERSION}-debug-fallback.apk"
+            APK_NAME="agenda-widget-${VERSION}-debug-fallback.apk"
+            cp "$APK_PATH" "release-artifacts/${APK_NAME}"
             echo "signing_mode=debug-fallback" >> "$GITHUB_OUTPUT"
-            echo "attest_subjects=release-artifacts/agenda-widget-${VERSION}-debug-fallback.apk" >> "$GITHUB_OUTPUT"
+            echo "apk_filename=${APK_NAME}" >> "$GITHUB_OUTPUT"
+            echo "aab_filename=" >> "$GITHUB_OUTPUT"
+            echo "mapping_filename=" >> "$GITHUB_OUTPUT"
+            echo "attest_subjects=release-artifacts/${APK_NAME}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Clean up temporary keystore
@@ -245,9 +332,13 @@ jobs:
         run: |
           rm -f "${RUNNER_TEMP}/upload-keystore.jks"
 
-      - name: Generate SHA-256 checksums
+      - name: Verify APK/AAB signatures, manifest version parity & SHA-256 checksums
         run: |
-          (cd release-artifacts && sha256sum * > checksums-sha256.txt)
+          set -o pipefail
+          bash scripts/verify-release-artifacts.sh \
+            --dir release-artifacts \
+            --mode "${{ steps.build_artifacts.outputs.signing_mode }}" \
+            --require-tools 2>&1 | tee ci-logs/artifact-verification.log
           cat release-artifacts/checksums-sha256.txt
 
       - name: Attest build provenance for Android binaries
@@ -257,15 +348,142 @@ jobs:
         with:
           subject-path: ${{ steps.build_artifacts.outputs.attest_subjects }}
 
+      - name: Upload verified release artifacts & build logs
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: agenda-widget-${{ needs.verify-and-test.outputs.release_tag }}-artifacts
+          path: |
+            release-artifacts/*
+            ci-logs/
+          retention-days: 30
+
+  e2e-emulator-smoke:
+    name: 3. E2E Emulator Install, Launch, Widget & Logcat Smoke Check
+    needs: [verify-and-test, build-and-verify]
+    if: inputs.skip_e2e != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Download built release artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: agenda-widget-${{ needs.verify-and-test.outputs.release_tag }}-artifacts
+          path: downloaded-artifacts
+
+      - name: Enable KVM for hardware-accelerated Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run E2E APK Install, Activity/Widget Smoke & Logcat Verification
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            mkdir -p ci-logs
+            APP_ID="com.aistudio.calendarwidget.xrqmpz"
+            APK_PATH="downloaded-artifacts/${{ needs.build-and-verify.outputs.apk_filename }}"
+
+            echo "Installing APK under test: ${APK_PATH}"
+            adb logcat -c
+            adb install -r "${APK_PATH}"
+
+            echo "Verifying package registration..."
+            adb shell pm list packages | grep -F "package:${APP_ID}"
+
+            echo "Launching MainActivity..."
+            LAUNCH_OUT=$(adb shell am start -W -n "${APP_ID}/com.example.MainActivity")
+            echo "$LAUNCH_OUT" | tee ci-logs/e2e-am-start.log
+            echo "$LAUNCH_OUT" | grep -q "Status: ok"
+
+            sleep 3
+            APP_PID=$(adb shell pidof "${APP_ID}" || true)
+            echo "Running PID: ${APP_PID}"
+            if [ -z "$APP_PID" ]; then
+              echo "::error::MainActivity process is not running after launch!"
+              adb logcat -d -v threadtime > ci-logs/logcat-full.txt || true
+              exit 1
+            fi
+
+            echo "Exercising Widget Broadcast Receivers..."
+            adb shell am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n "${APP_ID}/com.example.widget.CalendarAgendaWidgetProvider"
+            adb shell am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n "${APP_ID}/com.example.widget.CalendarGlanceWidgetReceiver"
+
+            echo "Running deterministic UI Monkey smoke check..."
+            adb shell monkey -p "${APP_ID}" --pct-syskeys 0 -v 25 2>&1 | tee ci-logs/e2e-monkey.log
+
+            echo "Capturing UI hierarchy dump..."
+            adb shell uiautomator dump /sdcard/e2e-ui-dump.xml || true
+            adb pull /sdcard/e2e-ui-dump.xml ci-logs/e2e-ui-dump.xml || true
+
+            echo "Checking crash buffer & ANR traces..."
+            adb logcat -b crash -d > ci-logs/logcat-crash.txt || true
+            if grep -qE "FATAL EXCEPTION|Fatal signal|ANR in ${APP_ID}" ci-logs/logcat-crash.txt; then
+              echo "::error::Detected fatal crash or ANR during E2E smoke test!"
+              cat ci-logs/logcat-crash.txt
+              exit 1
+            fi
+            echo "E2E emulator smoke verification passed with zero crashes or ANRs."
+
+      - name: Capture full device logcat & AVD diagnostics
+        if: always()
+        run: |
+          mkdir -p ci-logs
+          adb logcat -d -v threadtime > ci-logs/logcat-full.txt 2>/dev/null || true
+          grep -E "CalendarApp|MainActivity|CalendarRepo|CalendarSync|GlanceWidget|AgendaWidget|xrqmpz" ci-logs/logcat-full.txt > ci-logs/logcat-app.txt 2>/dev/null || true
+          adb logcat -b crash -d > ci-logs/logcat-crash.txt 2>/dev/null || true
+          cp ~/.android/avd/*.log ci-logs/ 2>/dev/null || true
+
+      - name: Upload E2E emulator logs & UI dump
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-emulator-logs-${{ needs.verify-and-test.outputs.release_tag }}
+          path: ci-logs/
+          retention-days: 30
+          if-no-files-found: warn
+
+  publish-github-release:
+    name: 4. Publish Draft GitHub Release & Audit Summary
+    needs: [verify-and-test, build-and-verify, e2e-emulator-smoke]
+    if: always() && needs.verify-and-test.result == 'success' && needs.build-and-verify.result == 'success' && (needs.e2e-emulator-smoke.result == 'success' || needs.e2e-emulator-smoke.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: agenda-widget-${{ needs.verify-and-test.outputs.release_tag }}-artifacts
+          path: staged-artifacts
+
+      - name: Prepare release-artifacts payload
+        run: |
+          mkdir -p release-artifacts
+          cp staged-artifacts/* release-artifacts/ 2>/dev/null || true
+          # Keep only release binaries, mapping, checksums, and verification report in GitHub Release assets
+          find release-artifacts -maxdepth 1 -type d -exec rm -rf {} +
+
       - name: Extract changelog release notes & verification guide
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-          BASE_VERSION: ${{ steps.version.outputs.base_version }}
-          VERSION_CODE: ${{ steps.version.outputs.version_code }}
-          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
-          SIGNING_MODE: ${{ steps.build_artifacts.outputs.signing_mode }}
+          VERSION: ${{ needs.verify-and-test.outputs.version }}
+          BASE_VERSION: ${{ needs.verify-and-test.outputs.base_version }}
+          VERSION_CODE: ${{ needs.verify-and-test.outputs.version_code }}
+          RELEASE_TAG: ${{ needs.verify-and-test.outputs.release_tag }}
+          SIGNING_MODE: ${{ needs.build-and-verify.outputs.signing_mode }}
           REPO_SLUG: ${{ github.repository }}
-          DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           python3 - <<'PY'
           import os, re
@@ -275,7 +493,6 @@ jobs:
           release_tag = os.environ["RELEASE_TAG"]
           signing_mode = os.environ["SIGNING_MODE"]
           repo_slug = os.environ["REPO_SLUG"]
-          dry_run = os.environ["DRY_RUN"]
 
           notes = ""
           if os.path.exists("CHANGELOG.md"):
@@ -307,7 +524,7 @@ jobs:
           notes += f"\n### Artifact SHA-256 Checksums\n```text\n{checksums}\n```\n"
           notes += (
               "\n### Verification\n"
-              "Verify download integrity and GitHub OIDC build provenance before installing:\n"
+              "Verify download integrity, APK signature (`apksigner`), and GitHub OIDC build provenance before installing:\n"
               "```bash\n"
               "sha256sum -c checksums-sha256.txt\n"
               f"gh attestation verify agenda-widget-{version}-*.apk --repo {repo_slug}\n"
@@ -318,39 +535,30 @@ jobs:
               out.write(notes)
           PY
 
-      - name: Upload release artifacts to workflow run
-        uses: actions/upload-artifact@v7
-        with:
-          name: agenda-widget-${{ steps.version.outputs.release_tag }}-artifacts
-          path: |
-            release-artifacts/*
-            app/build/reports/jacoco/jacocoDebugUnitTestReport/
-            app/build/reports/lint-results-debug.html
-          retention-days: 30
-
       - name: Create GitHub Release (Draft by default)
         if: inputs.dry_run != true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.release_tag }}
-          name: d.o.it Agenda Widget ${{ steps.version.outputs.release_tag }}
+          tag_name: ${{ needs.verify-and-test.outputs.release_tag }}
+          name: d.o.it Agenda Widget ${{ needs.verify-and-test.outputs.release_tag }}
           body_path: release-notes.md
-          draft: ${{ steps.version.outputs.is_draft == 'true' }}
-          prerelease: ${{ steps.version.outputs.is_prerelease == 'true' }}
+          draft: ${{ needs.verify-and-test.outputs.is_draft == 'true' }}
+          prerelease: ${{ needs.verify-and-test.outputs.is_prerelease == 'true' }}
           generate_release_notes: true
           files: release-artifacts/*
 
       - name: Write Release Audit Summary
         if: always()
         env:
-          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
-          VERSION: ${{ steps.version.outputs.version }}
-          VERSION_CODE: ${{ steps.version.outputs.version_code }}
-          SIGNING_MODE: ${{ steps.build_artifacts.outputs.signing_mode }}
-          IS_PRERELEASE: ${{ steps.version.outputs.is_prerelease }}
-          IS_DRAFT: ${{ steps.version.outputs.is_draft }}
+          RELEASE_TAG: ${{ needs.verify-and-test.outputs.release_tag }}
+          VERSION: ${{ needs.verify-and-test.outputs.version }}
+          VERSION_CODE: ${{ needs.verify-and-test.outputs.version_code }}
+          SIGNING_MODE: ${{ needs.build-and-verify.outputs.signing_mode }}
+          IS_PRERELEASE: ${{ needs.verify-and-test.outputs.is_prerelease }}
+          IS_DRAFT: ${{ needs.verify-and-test.outputs.is_draft }}
           DRY_RUN: ${{ inputs.dry_run || false }}
-          PROVENANCE_URL: ${{ steps.provenance.outputs.attestation-url || 'N/A (dry-run)' }}
+          E2E_RESULT: ${{ needs.e2e-emulator-smoke.result }}
+          PROVENANCE_URL: ${{ needs.build-and-verify.outputs.provenance_url || 'N/A (dry-run)' }}
         run: |
           {
             echo "## Release Audit Summary: ${RELEASE_TAG}"
@@ -358,6 +566,7 @@ jobs:
             echo "- **Version Name**: \`${VERSION}\`"
             echo "- **Version Code**: \`${VERSION_CODE}\`"
             echo "- **Signing Mode**: \`${SIGNING_MODE}\`"
+            echo "- **E2E Emulator Smoke**: \`${E2E_RESULT}\`"
             echo "- **Draft Release**: \`${IS_DRAFT}\`"
             echo "- **Pre-release**: \`${IS_PRERELEASE}\`"
             echo "- **Dry Run**: \`${DRY_RUN}\`"
@@ -367,4 +576,59 @@ jobs:
             echo '```text'
             cat release-artifacts/checksums-sha256.txt || echo "No artifacts built"
             echo '```'
+            echo ""
+            echo "### Signature & Manifest Verification"
+            echo '```text'
+            cat release-artifacts/verification-report.txt || echo "No verification report"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-google-play:
+    name: 5. Promote Signed AAB to Google Play (${{ inputs.play_track }})
+    needs: [verify-and-test, build-and-verify, e2e-emulator-smoke, publish-github-release]
+    if: inputs.dry_run != true && inputs.play_track != 'none' && inputs.play_track != '' && needs.build-and-verify.outputs.signing_mode == 'signed-release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://play.google.com/store/apps/details?id=com.aistudio.calendarwidget.xrqmpz
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v5
+        with:
+          name: agenda-widget-${{ needs.verify-and-test.outputs.release_tag }}-artifacts
+          path: release-artifacts
+
+      - name: Determine Play rollout status & verify service account secret
+        id: play_config
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ inputs.play_track }}
+          FRACTION: ${{ inputs.play_rollout_fraction }}
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::error::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret is required when play_track is '${TRACK}'."
+            exit 1
+          fi
+          if [ "$TRACK" = "production" ] && [ "$FRACTION" != "1.0" ] && [ "$FRACTION" != "1" ]; then
+            echo "status=inProgress" >> "$GITHUB_OUTPUT"
+            echo "user_fraction=${FRACTION}" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=completed" >> "$GITHUB_OUTPUT"
+            echo "user_fraction=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Signed AAB & R8 Mapping to Google Play
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.aistudio.calendarwidget.xrqmpz
+          releaseFiles: release-artifacts/${{ needs.build-and-verify.outputs.aab_filename }}
+          mappingFile: release-artifacts/${{ needs.build-and-verify.outputs.mapping_filename }}
+          track: ${{ inputs.play_track }}
+          status: ${{ steps.play_config.outputs.status }}
+          userFraction: ${{ steps.play_config.outputs.user_fraction }}

@@ -40,30 +40,48 @@ The Release workflow enforces strict parity across the Git tag, `version.propert
 
 ---
 
-## 3. Signing & GitHub Secrets Setup
+## 3. Signing, Google Play & GitHub Secrets Setup
 
 `app/build.gradle.kts` reads release signing credentials from environment variables (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`) with key alias `upload`.
 
-To enable **Signed Release APK & AAB** builds in GitHub Actions, configure these three Repository Secrets under **Settings → Secrets and variables → Actions**:
+To enable **Signed Release APK & AAB** builds in GitHub Actions, configure these Repository Secrets under **Settings → Secrets and variables → Actions**:
 
-| GitHub Secret | Description |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64-encoded contents of your Play upload keystore (`base64 -w 0 my-upload-key.jks`) |
-| `ANDROID_STORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_PASSWORD` | Key password for alias `upload` |
+| GitHub Secret | Scope | Description |
+| --- | --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Repository / Environment | Base64-encoded contents of your Play upload keystore (`base64 -w 0 my-upload-key.jks`) |
+| `ANDROID_STORE_PASSWORD` | Repository / Environment | Keystore password |
+| `ANDROID_KEY_PASSWORD` | Repository / Environment | Key password for alias `upload` |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | `production` Environment | Optional JSON key for a Play Console service account (used when promoting to Play tracks) |
+
+### GitHub `production` Environment Protection
+For Google Play promotion (`play_track != none`), configure a GitHub Environment named **`production`** under **Settings → Environments** with:
+- **Required reviewers** enabled so production Play Store deployments require explicit maintainer approval.
+- **Deployment branches and tags** restricted to `main` and `v*.*.*` release tags.
 
 ### Graceful Fallback Mode
 If the three signing secrets above are not yet configured, the release pipeline does **not** fail; instead it:
 1. Emits a prominent warning in workflow logs and the Draft Release notes.
 2. Builds a verified Debug APK (`agenda-widget-<version>-debug-fallback.apk`) using the repository's base64 debug keystore.
-3. Attaches the fallback APK, SHA-256 checksums, and build provenance attestation to the Draft GitHub Release so reviewers can inspect before publishing.
+3. Verifies signatures and manifest metadata, runs the E2E emulator smoke test, and attaches the fallback APK, verification report, SHA-256 checksums, and build provenance attestation to the Draft GitHub Release.
 
 > [!IMPORTANT]
 > Never commit production `.jks` / `.keystore` files or raw passwords to Git. Temporary decoded keystores in GitHub Actions are stored in `$RUNNER_TEMP` and deleted in an `if: always()` cleanup step.
 
 ---
 
-## 4. Step-by-Step Release Process
+## 4. Five-Stage Release Pipeline & Logs
+
+`.github/workflows/release.yml` executes five sequential/gated stages:
+
+1. **`verify-and-test`**: Validates SemVer tag ↔ `version.properties` ↔ `CHANGELOG.md` parity, trunk/hotfix ancestry, `harness.sh --static-only`, Robolectric CUJ tests + JaCoCo coverage, Android Lint, and `:app:compileReleaseKotlin`. Uploads `release-verify-logs-<tag>` (`ci-logs/`, JaCoCo, Lint).
+2. **`build-and-verify`**: Builds signed Release APK + AAB + R8 `mapping.txt` (or debug fallback), runs `scripts/verify-release-artifacts.sh` (`apksigner verify --verbose --print-certs`, `aapt2 dump badging` parity check, `jarsigner -verify`, `sha256sum`), and generates SLSA/OIDC build provenance (`actions/attest-build-provenance@v4`). Uploads `release-artifacts` and `ci-logs/`.
+3. **`e2e-emulator-smoke`**: Boots a KVM-accelerated Android API 34 emulator on `ubuntu-latest`, installs the actual built APK (`adb install -r`), launches `MainActivity` (`am start -W`), verifies process health, dispatches widget update broadcasts (`CalendarAgendaWidgetProvider` & `CalendarGlanceWidgetReceiver`), runs a deterministic Monkey UI smoke pass, inspects `logcat -b crash -d` for zero crashes/ANRs, and uploads `e2e-emulator-logs-<tag>` (`logcat-full.txt`, `logcat-app.txt`, `logcat-crash.txt`, `e2e-ui-dump.xml`, AVD logs) with `if: always()`.
+4. **`publish-github-release`**: Generates changelog + verification release notes and creates a **Draft GitHub Release** (default) with all verified binaries, `mapping.txt`, `verification-report.txt`, and `checksums-sha256.txt`, plus a full Release Audit Summary.
+5. **`deploy-google-play`** *(optional, via `workflow_dispatch` `play_track`)*: Gated by the `production` GitHub Environment, uploads the signed AAB and R8 `mapping.txt` via `r0adkll/upload-google-play@v1` with staged rollout support (`status: inProgress`, `userFraction: 0.1` default for `production`).
+
+---
+
+## 5. Step-by-Step Release Process
 
 ### Step 1: Prepare & Cut the Release Locally
 Use `scripts/bump-version.sh` to manage SemVer bumps, monotonic `VERSION_CODE`, `CHANGELOG.md` promotion, and optional commit/tag creation:
@@ -89,7 +107,7 @@ bash harness.sh
 gradle :app:jacocoDebugUnitTestReport :app:compileReleaseKotlin
 ```
 
-### Step 3: Push Tag & Trigger the Draft Release Pipeline
+### Step 3: Push Tag & Trigger the Release Pipeline
 Choose either trigger:
 
 - **Option A — Annotated Tag Push (Standard Trunk Flow)**:
@@ -99,37 +117,40 @@ Choose either trigger:
   git tag -a v0.2.0 -m "Release v0.2.0 (versionCode 2)"
   git push origin v0.2.0
   ```
-- **Option B — Manual Workflow Dispatch (Dry-Run or Publish)**:
+- **Option B — Manual Workflow Dispatch (Dry-Run, Publish, or Play Staged Rollout)**:
   - Open **Actions → Android Release Pipeline → Run workflow**.
   - Set `tag_name` (e.g. `v0.2.0`).
-  - Use `dry_run: true` to validate builds, coverage, lint, and checksums without creating a Draft Release.
-  - Leave `publish_immediately: false` (default) to create a **Draft GitHub Release** for final inspection.
+  - Use `dry_run: true` to validate builds, coverage, E2E smoke, signatures, and checksums without creating a Draft Release.
+  - Optionally set `play_track` (`internal`, `alpha`, `beta`, or `production`) and `play_rollout_fraction` (e.g., `0.1` for 10% canary rollout).
 
 ### Step 4: Draft Release Review Checklist & Publish
 Before clicking **Publish release** on the generated Draft Release:
-1. Confirm **Version Name**, **`versionCode`**, and **Signing Mode** (`signed-release` vs `debug-fallback`) in the Release Audit Summary.
-2. Verify all expected artifacts (`*.apk`, `*.aab`, `*-mapping.txt`, `checksums-sha256.txt`) are attached.
+1. Confirm **Version Name**, **`versionCode`**, **Signing Mode**, and **`E2E Emulator Smoke`** status in the Release Audit Summary.
+2. Verify all expected artifacts (`*.apk`, `*.aab`, `*-mapping.txt`, `verification-report.txt`, `checksums-sha256.txt`) are attached.
 3. Confirm the **Build Provenance Attestation** link succeeded in the workflow summary.
 4. Complete the **Release QA Test Plan** issue (`.github/ISSUE_TEMPLATE/qa_test_plan.yml`) with zero P0/P1 blockers.
 5. Click **Publish release** in GitHub Releases (only published non-draft releases are served by `/releases/latest` to the in-app update checker).
 
 ---
 
-## 5. Verifying Published Artifacts
+## 6. Verifying Published Artifacts
 
-Every GitHub Release includes `checksums-sha256.txt` and SLSA/GitHub OIDC Build Provenance Attestations. Consumers and QA reviewers can verify downloaded binaries locally:
+Every GitHub Release includes `verification-report.txt`, `checksums-sha256.txt`, and SLSA/GitHub OIDC Build Provenance Attestations. Consumers and QA reviewers can verify downloaded binaries locally:
 
 ```bash
 # 1. Verify SHA-256 digest integrity
 sha256sum -c checksums-sha256.txt
 
-# 2. Verify GitHub Actions build provenance attestation (requires GitHub CLI)
+# 2. Verify APK signature & manifest parity locally
+bash scripts/verify-release-artifacts.sh --dir release-artifacts --mode signed-release
+
+# 3. Verify GitHub Actions build provenance attestation (requires GitHub CLI)
 gh attestation verify agenda-widget-0.2.0-release.apk --repo <owner>/<repo>
 ```
 
 ---
 
-## 6. Hotfix & Rollback Procedure
+## 7. Hotfix & Rollback Procedure
 
 - **Hotfix**:
   1. Branch from the affected tag: `git checkout -b hotfix/0.2.1 v0.2.0`
@@ -137,4 +158,4 @@ gh attestation verify agenda-widget-0.2.0-release.apk --repo <owner>/<repo>
   3. Bump patch version & promote changelog: `bash scripts/bump-version.sh patch --update-changelog --tag`
   4. Push the hotfix branch and tag (`git push origin hotfix/0.2.1 && git push origin v0.2.1`).
   5. Review and publish the resulting Draft Release, then merge or cherry-pick the fix back into `main`.
-- **Rollback**: Mark a defective GitHub Release as a pre-release or add an advisory notice, then ship a forward-fix patch release (`VERSION_CODE` must always strictly increase for Android upgrades).
+- **Rollback**: Halt any in-progress Google Play staged rollout in Play Console, mark a defective GitHub Release as a pre-release or add an advisory notice, and ship a forward-fix patch release (`VERSION_CODE` must always strictly increase for Android upgrades).

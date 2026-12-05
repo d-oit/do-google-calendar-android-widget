@@ -40,6 +40,7 @@ REQUIRED_FILES=(
     "app/src/main/res/values-de/strings.xml"
     "version.properties"
     "scripts/bump-version.sh"
+    "scripts/verify-release-artifacts.sh"
     "README.md"
     "CONTRIBUTING.md"
     "SECURITY.md"
