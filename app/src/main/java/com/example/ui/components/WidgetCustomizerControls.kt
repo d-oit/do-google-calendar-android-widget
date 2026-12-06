@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.core.graphics.toColorInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -629,7 +630,7 @@ private fun ColorThemeOptionPill(
                     modifier = Modifier.size(20.dp)
                 )
             } else {
-                val baseColor = Color(android.graphics.Color.parseColor(theme.primaryHex))
+                val baseColor = Color(theme.primaryHex.toColorInt())
                 Box(
                     modifier = Modifier
                         .size(20.dp)

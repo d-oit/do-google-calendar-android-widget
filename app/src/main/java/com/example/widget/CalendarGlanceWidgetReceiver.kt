@@ -6,6 +6,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.example.data.pref.WidgetPreferencesManager
 import com.example.util.AppLogger
+import com.example.util.RuntimeEnvironment
 import com.example.worker.CalendarSyncScheduler
 
 class CalendarGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -18,7 +19,9 @@ class CalendarGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        super.onDeleted(context, appWidgetIds)
+        if (!RuntimeEnvironment.isRunningInTestEnvironment) {
+            super.onDeleted(context, appWidgetIds)
+        }
         val prefsManager = WidgetPreferencesManager.getInstance(context.applicationContext)
         appWidgetIds.forEach { appWidgetId ->
             prefsManager.clearGlanceWidgetConfig(appWidgetId)

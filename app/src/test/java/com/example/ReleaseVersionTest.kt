@@ -127,4 +127,25 @@ class ReleaseVersionTest {
         val readme = resolveRepoFile("README.md").readText()
         assertTrue("README.md minSdk should match app/build.gradle.kts (minSdk 24)", readme.contains("minSdk 24"))
     }
+
+    @Test
+    fun `dora metrics workflow, docs and release ops skill are configured`() {
+        val doraWorkflow = resolveRepoFile(".github/workflows/dora-metrics.yml").readText()
+        assertTrue(doraWorkflow.contains("scripts/dora-metrics.py"))
+        assertTrue(doraWorkflow.contains("dora-metrics-report"))
+
+        val doraScript = resolveRepoFile("scripts/dora-metrics.py").readText()
+        assertTrue(doraScript.contains("deployment_frequency"))
+        assertTrue(doraScript.contains("lead_time_for_changes"))
+        assertTrue(doraScript.contains("change_failure_rate"))
+        assertTrue(doraScript.contains("mean_time_to_recovery"))
+
+        val doraDocs = resolveRepoFile("docs/DORA.md").readText()
+        assertTrue(doraDocs.contains("Deployment Frequency"))
+
+        val skill = resolveRepoFile(".github/skills/android-release-ops/SKILL.md").readText()
+        assertTrue(skill.contains("scripts/bump-version.sh"))
+        assertTrue(skill.contains("scripts/verify-release-artifacts.sh"))
+        assertTrue(skill.contains("scripts/dora-metrics.py"))
+    }
 }

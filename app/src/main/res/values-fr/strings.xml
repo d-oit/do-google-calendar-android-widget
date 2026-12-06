@@ -9,16 +9,9 @@
     <string name="tab_widget_setup">Configuration du widget</string>
     <string name="action_sync_calendar">Synchroniser avec Google Calendar</string>
     <string name="action_add_event">Ajouter un événement</string>
-    <string name="action_edit_event">Modifier l\'événement</string>
     <string name="action_delete_event">Supprimer l\'événement</string>
     <string name="action_cancel">Annuler</string>
-    <string name="action_save">Enregistrer</string>
     <string name="action_close">Fermer</string>
-    <string name="action_done">Terminé</string>
-    <string name="action_clear">Effacer</string>
-    <string name="action_retry">Réessayer</string>
-    <string name="action_settings">Paramètres</string>
-    <string name="action_allow">Autoriser</string>
     <string name="search_events_placeholder">Rechercher des événements…</string>
     <string name="search_clear_desc">Effacer la recherche</string>
 
@@ -33,15 +26,9 @@
     <string name="filter_tomorrow">Demain</string>
     <string name="filter_all_day">Journée entière</string>
 
-    <!-- Agenda header & empty states -->
-    <string name="agenda_section_title">Programme à venir</string>
-    <string name="agenda_events_count">%1$d événements</string>
-    <string name="agenda_events_count_one">1 événement</string>
+    <!-- Agenda empty states -->
     <string name="agenda_empty_title">Aucun événement à venir</string>
-    <string name="agenda_empty_subtitle">Votre calendrier est libre sur cette période. Synchronisez avec Google Calendar ou ajoutez un nouvel événement ci-dessous.</string>
     <string name="agenda_empty_search_title">Aucun événement correspondant</string>
-    <string name="agenda_empty_search_subtitle">Essayez un autre mot-clé ou réinitialisez le filtre de catégorie.</string>
-    <string name="agenda_action_reset_filters">Réinitialiser les filtres</string>
     <string name="agenda_action_sync_now">Synchroniser</string>
     <string name="empty_calendar_illustration_desc">Illustration de calendrier vide</string>
 
@@ -50,7 +37,6 @@
     <string name="permission_card_body">d.o.it Agenda Widget lit directement votre fournisseur de calendrier Android, sans serveur cloud ni clé API. Autorisez l\'accès au calendrier pour synchroniser vos événements Google Calendar.</string>
     <string name="permission_card_action_grant">Autoriser l\'accès au calendrier</string>
     <string name="permission_card_action_settings">Ouvrir les paramètres</string>
-    <string name="permission_card_privacy_note">Vos données de calendrier restent sur votre appareil.</string>
 
     <!-- Add / Edit Event Dialog -->
     <string name="dialog_add_event_title">Nouvel événement</string>
@@ -59,20 +45,14 @@
     <string name="field_event_title_placeholder">ex. Rendez-vous dentiste</string>
     <string name="field_event_title_required">Veuillez saisir un titre</string>
     <string name="field_event_all_day">Événement toute la journée</string>
-    <string name="field_event_date">Date</string>
-    <string name="field_event_start_time">Début</string>
-    <string name="field_event_end_time">Fin</string>
     <string name="field_event_location">Lieu (facultatif)</string>
     <string name="field_event_location_placeholder">Adresse, salle ou lien de réunion</string>
     <string name="field_event_description">Notes (facultatif)</string>
     <string name="field_event_description_placeholder">Ajoutez des détails ou notes</string>
     <string name="field_event_color">Couleur d\'accent</string>
-    <string name="field_event_color_option_desc">Choisir la couleur d\'événement %1$d</string>
     <string name="action_save_event">Enregistrer l\'événement</string>
     <string name="action_update_event">Enregistrer les modifications</string>
     <string name="action_pick_date_desc">Choisir la date de l\'événement</string>
-    <string name="action_pick_start_time_desc">Choisir l\'heure de début</string>
-    <string name="action_pick_end_time_desc">Choisir l\'heure de fin</string>
 
     <!-- Event Detail Dialog -->
     <string name="detail_calendar_label">Calendrier</string>
@@ -81,15 +61,11 @@
     <string name="detail_notes_label">Notes</string>
     <string name="detail_action_join_meeting">Rejoindre / Ouvrir le lien</string>
     <string name="detail_action_open_gcal">Ouvrir dans Calendrier</string>
-    <string name="detail_delete_confirm_title">Supprimer cet événement ?</string>
     <string name="detail_delete_confirm_message">\"%1$s\" sera définitivement supprimé de votre calendrier.</string>
     <string name="detail_action_confirm_delete">Supprimer</string>
-    <string name="event_item_link_badge_desc">L\'événement contient un lien de réunion</string>
 
     <!-- Widget Customizer & Preview -->
     <string name="widget_preview_header">Aperçu en direct</string>
-    <string name="widget_preview_subtitle">Correspond à votre écran d\'accueil</string>
-    <string name="widget_customizer_title">Apparence du widget</string>
     <string name="widget_customizer_theme_label">Thème de couleurs</string>
     <string name="widget_customizer_opacity_label">Opacité de l\'arrière-plan</string>
     <string name="widget_customizer_opacity_value">%1$d%%</string>
@@ -98,8 +74,6 @@
     <string name="widget_customizer_horizon_days">%1$d jours</string>
     <string name="widget_customizer_calendars_label">Calendriers visibles</string>
     <string name="widget_customizer_calendars_all">Tous les calendriers</string>
-    <string name="widget_customizer_calendars_selected">%1$d sélectionnés</string>
-    <string name="widget_customizer_pin_button">Ajouter le widget à l\'écran d\'accueil</string>
     <string name="widget_theme_material_you">Material You</string>
     <string name="widget_theme_classic_blue">Bleu Google</string>
     <string name="widget_theme_dark_slate">Nuit sombre</string>
@@ -108,9 +82,7 @@
     <string name="widget_density_compact">Compact</string>
     <string name="widget_density_cozy">Normal</string>
     <string name="widget_density_spacious">Grand</string>
-    <string name="widget_customizer_subtitle">Personnalisez l\'opacité, le thème et les calendriers</string>
     <string name="widget_customizer_custom_filter">Filtre personnalisé</string>
-    <string name="widget_customizer_display_toggles">Options d\'affichage</string>
     <string name="widget_customizer_title_lines_label">Lignes du titre</string>
     <string name="widget_title_lines_full">Complet</string>
     <string name="widget_title_lines_two">2 lignes</string>
@@ -161,7 +133,6 @@
     <string name="error_add_event_failed">Impossible d\'enregistrer l\'événement. Veuillez réessayer.</string>
     <string name="error_update_event_failed">Impossible de mettre à jour l\'événement. Veuillez réessayer.</string>
     <string name="error_delete_event_failed">Impossible de supprimer l\'événement. Veuillez réessayer.</string>
-    <string name="msg_saved_locally_only">Enregistré localement. Autorisez l\'écriture pour synchroniser avec Google Calendar.</string>
     <string name="msg_open_link_failed">Impossible d\'ouvrir ce lien sur cet appareil.</string>
     <string name="msg_open_calendar_app_failed">Aucune application de calendrier disponible pour ouvrir cet événement.</string>
     <string name="msg_widget_pin_requested">Ajout du widget Agenda à l\'écran d\'accueil…</string>
@@ -172,7 +143,6 @@
     <string name="action_troubleshoot_sync">Diagnostiquer la synchro</string>
     <string name="diagnostics_sheet_title">Diagnostic de synchronisation</string>
     <string name="diagnostics_sheet_subtitle">Inspection en direct de CalendarContract et Sync Adapter</string>
-    <string name="diagnostics_open_desc">Ouvrir le diagnostic de synchronisation</string>
     <string name="diagnostics_refresh_desc">Actualiser le diagnostic</string>
     <string name="diagnostics_close_desc">Fermer le diagnostic</string>
     <string name="diagnostics_section_system">Système et fenêtre de requête</string>
@@ -195,25 +165,10 @@
     <string name="diagnostics_no_syncable_accounts_msg">Aucun compte Google synchronisable trouvé. Ajoutez un compte dans les paramètres Android.</string>
     <string name="diagnostics_open_settings_failed">Impossible d\'ouvrir les paramètres de synchronisation Android.</string>
     <string name="diagnostics_hidden_events_banner">%1$d événement(s) trouvés sur les 60 prochains jours masqués par vos filtres (fenêtre de %2$d jours).</string>
-    <string name="diagnostics_status_healthy">Sain</string>
-    <string name="diagnostics_status_attention">Action requise</string>
-    <string name="diagnostics_label_permission">Autorisation calendrier</string>
-    <string name="diagnostics_label_master_sync">Synchro auto globale</string>
-    <string name="diagnostics_label_horizon">Horizon de requête</string>
-    <string name="diagnostics_label_cached_events">Événements en cache</string>
-    <string name="diagnostics_label_upcoming_60d">À venir (60j)</string>
     <string name="diagnostics_value_granted">Accordée</string>
     <string name="diagnostics_value_missing">Manquante</string>
-    <string name="diagnostics_value_enabled">Activée</string>
-    <string name="diagnostics_value_disabled">Désactivée</string>
-    <string name="diagnostics_calendar_sync_on">Synchro OUI</string>
-    <string name="diagnostics_calendar_sync_off">Synchro NON</string>
-    <string name="diagnostics_calendar_visible">Visible</string>
-    <string name="diagnostics_calendar_hidden">Masqué</string>
-    <string name="diagnostics_calendar_events_count">%1$d à venir</string>
 
     <!-- About & Updates Bottom Sheet -->
-    <string name="about_open_desc">À propos de d.o.it Agenda Widget et mises à jour</string>
     <string name="about_sheet_title">À propos de d.o.it Agenda Widget</string>
     <string name="about_sheet_subtitle">Compagnon natif de calendrier et widgets d\'écran d\'accueil</string>
     <string name="about_version_label">Version</string>
@@ -234,7 +189,6 @@
     <string name="about_action_open_release">Voir la version sur GitHub</string>
     <string name="about_action_open_diagnostics">Ouvrir le diagnostic de synchro</string>
     <string name="about_action_app_language">Langue de l\'application</string>
-    <string name="about_language_hint">Modifiez la langue dans Paramètres Android → Applications → d.o.it Agenda Widget → Langue.</string>
 
     <!-- Additional localized dialog, empty state, and permission copy -->
     <string name="action_ok">OK</string>

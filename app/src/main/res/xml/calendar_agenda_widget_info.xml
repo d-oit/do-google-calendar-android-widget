@@ -13,4 +13,4 @@
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_description"
-    tools:targetApi="p" />
+    tools:targetApi="s" />

@@ -476,7 +476,7 @@ private class DeletableCalendarProvider : ContentProvider() {
                         CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL -> CalendarContract.Calendars.CAL_ACCESS_OWNER
                         else -> null
                     }
-                }.toTypedArray()
+                }.toTypedArray<Any?>()
                 cursor.addRow(row)
             }
 
@@ -497,7 +497,7 @@ private class DeletableCalendarProvider : ContentProvider() {
                             CalendarContract.Instances.STATUS -> evt.status
                             else -> null
                         }
-                    }.toTypedArray()
+                    }.toTypedArray<Any?>()
                     cursor.addRow(row)
                 }
             }
@@ -524,7 +524,7 @@ private class DeletableCalendarProvider : ContentProvider() {
                             CalendarContract.Events.STATUS -> evt.status
                             else -> null
                         }
-                    }.toTypedArray()
+                    }.toTypedArray<Any?>()
                     cursor.addRow(row)
                 }
             }

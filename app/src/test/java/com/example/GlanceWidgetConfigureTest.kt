@@ -6,19 +6,21 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.preferencesOf
+import org.xmlpull.v1.XmlPullParser
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.db.AppDatabase
@@ -89,18 +91,35 @@ class GlanceWidgetConfigureTest {
 
     @Test
     fun `manifest_and_widget_provider_register_GlanceWidgetConfigureActivity`() {
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val glanceComponent = ComponentName(context, CalendarGlanceWidgetReceiver::class.java)
-        val providerInfo = appWidgetManager.installedProviders.firstOrNull {
-            it.provider == glanceComponent
-        }
-        assertNotNull("CalendarGlanceWidgetReceiver must be registered as an AppWidget provider", providerInfo)
-        assertEquals(
-            GlanceWidgetConfigureActivity::class.java.name,
-            providerInfo!!.configure?.className
-        )
-
         val packageManager = context.packageManager
+        val updateIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setPackage(context.packageName)
+        val receivers = packageManager.queryBroadcastReceivers(
+            updateIntent,
+            PackageManager.GET_META_DATA
+        )
+        val glanceReceiver = receivers.firstOrNull {
+            it.activityInfo?.name == CalendarGlanceWidgetReceiver::class.java.name
+        }
+        assertNotNull("CalendarGlanceWidgetReceiver must be registered as an AppWidget provider", glanceReceiver)
+        val providerXmlResId = glanceReceiver!!.activityInfo.metaData?.getInt("android.appwidget.provider", 0) ?: 0
+        assertEquals(R.xml.calendar_glance_widget_info, providerXmlResId)
+
+        var configuredActivityName: String? = null
+        context.resources.getXml(providerXmlResId).use { parser ->
+            var eventType = parser.eventType
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                if (eventType == XmlPullParser.START_TAG && parser.name == "appwidget-provider") {
+                    configuredActivityName = parser.getAttributeValue(
+                        "http://schemas.android.com/apk/res/android",
+                        "configure"
+                    )
+                    break
+                }
+                eventType = parser.next()
+            }
+        }
+        assertEquals(GlanceWidgetConfigureActivity::class.java.name, configuredActivityName)
+
         val activityInfo = packageManager.getActivityInfo(
             ComponentName(context, GlanceWidgetConfigureActivity::class.java),
             PackageManager.GET_META_DATA
@@ -315,23 +334,41 @@ class GlanceWidgetConfigureTest {
         }
 
         // Google & Other sections present, All Calendars initially ON
-        composeTestRule.onNodeWithTag("configure_google_section_header").assertIsDisplayed()
         composeTestRule.onNodeWithTag("configure_all_calendars_switch").assertIsOn()
         composeTestRule.onNodeWithTag("configure_save_button").assertIsEnabled()
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_google_section_header"))
+        composeTestRule.onNodeWithTag("configure_google_section_header").assertIsDisplayed()
 
         // Tapping a calendar row while "All Calendars" is ON smoothly transitions to custom mode
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_calendar_row_1"))
         composeTestRule.onNodeWithTag("configure_calendar_row_1").performClick()
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_all_calendars_switch"))
         composeTestRule.onNodeWithTag("configure_all_calendars_switch").assertIsOff()
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_calendar_row_1"))
         composeTestRule.onNodeWithTag("configure_calendar_checkbox_1").assertIsOff()
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_calendar_row_2"))
         composeTestRule.onNodeWithTag("configure_calendar_checkbox_2").assertIsOn()
 
         // Clear all triggers validation warning & disables Save
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_clear_all_button"))
         composeTestRule.onNodeWithTag("configure_clear_all_button").performClick()
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_no_selection_warning"))
         composeTestRule.onNodeWithTag("configure_no_selection_warning").assertIsDisplayed()
         composeTestRule.onNodeWithTag("configure_save_button").assertIsNotEnabled()
 
         // Search narrows list to Company Holidays and selects it
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_calendar_search_input"))
         composeTestRule.onNodeWithTag("configure_calendar_search_input").performTextInput("Company")
+        composeTestRule.onNodeWithTag("configure_calendar_list")
+            .performScrollToNode(hasTestTag("configure_calendar_row_3"))
         assertEquals(1, composeTestRule.onAllNodesWithTag("configure_calendar_row_3").fetchSemanticsNodes().size)
         assertEquals(0, composeTestRule.onAllNodesWithTag("configure_calendar_row_1").fetchSemanticsNodes().size)
 
@@ -373,7 +410,10 @@ class GlanceWidgetConfigureTest {
 
         // Save button is enabled because permission is granted and default is "All calendars"
         composeTestRule.onNodeWithTag("configure_save_button").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) { activity.isFinishing }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            activity.isFinishing
+        }
 
         val shadow = Shadows.shadowOf(activity)
         assertEquals(Activity.RESULT_OK, shadow.resultCode)

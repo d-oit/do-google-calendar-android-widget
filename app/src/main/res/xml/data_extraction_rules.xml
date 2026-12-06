@@ -4,7 +4,8 @@
    Excludes cached personal calendar events from cloud backups and device transfers
    while preserving non-sensitive widget customization preferences.
 -->
-<data-extraction-rules>
+<data-extraction-rules xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="FullBackupContent">
     <cloud-backup>
         <include domain="sharedpref" path="google_calendar_widget_prefs.xml" />
         <exclude domain="database" path="calendar_widget_db" />

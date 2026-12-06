@@ -22,10 +22,13 @@ import com.example.data.pref.WidgetColorTheme
 import com.example.data.pref.WidgetDensity
 import com.example.data.pref.WidgetPreferences
 import com.example.data.pref.WidgetPreferencesManager
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.robolectric.shadows.ShadowLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -181,19 +184,34 @@ class CalendarViewportTestHarness {
         val eventsInDb = eventDao.getUpcomingEventsSync(cal.timeInMillis)
         assertEquals(2, eventsInDb.size)
 
-        // Test search query
+        // Test search query (filtered pipeline runs on Dispatchers.Default)
         viewModel.onSearchQueryChanged("Architecture")
-        ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        withTimeout(5_000L) {
+            while (viewModel.uiState.value.searchQuery != "Architecture") {
+                ShadowLooper.idleMainLooper(10, java.util.concurrent.TimeUnit.MILLISECONDS)
+                delay(10)
+            }
+        }
         assertEquals("Architecture", viewModel.uiState.value.searchQuery)
 
         // Clear search and test category filter
         viewModel.onSearchQueryChanged("")
         viewModel.onCategorySelected("Today")
-        ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        withTimeout(5_000L) {
+            while (viewModel.uiState.value.activeCategory != "Today") {
+                ShadowLooper.idleMainLooper(10, java.util.concurrent.TimeUnit.MILLISECONDS)
+                delay(10)
+            }
+        }
         assertEquals("Today", viewModel.uiState.value.activeCategory)
 
         viewModel.onCategorySelected("Tomorrow")
-        ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        withTimeout(5_000L) {
+            while (viewModel.uiState.value.activeCategory != "Tomorrow") {
+                ShadowLooper.idleMainLooper(10, java.util.concurrent.TimeUnit.MILLISECONDS)
+                delay(10)
+            }
+        }
         assertEquals("Tomorrow", viewModel.uiState.value.activeCategory)
     }
 
@@ -970,8 +988,8 @@ class CalendarViewportTestHarness {
             repository.updatePermissionState(explicitGrant = true)
             repository.setSyncErrorForTesting(AppError.CalendarQueryFailed("Provider unavailable"))
 
-            val nextEventDeferred = async(Dispatchers.Main.immediate) {
-                viewModel.uiEvents.first()
+            val nextEventDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(5_000L) { viewModel.uiEvents.first() }
             }
             viewModel.onSyncNow()
             ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)

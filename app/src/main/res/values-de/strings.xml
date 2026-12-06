@@ -9,16 +9,9 @@
     <string name="tab_widget_setup">Widget-Setup</string>
     <string name="action_sync_calendar">Mit Google Kalender synchronisieren</string>
     <string name="action_add_event">Termin hinzufügen</string>
-    <string name="action_edit_event">Termin bearbeiten</string>
     <string name="action_delete_event">Termin löschen</string>
     <string name="action_cancel">Abbrechen</string>
-    <string name="action_save">Speichern</string>
     <string name="action_close">Schließen</string>
-    <string name="action_done">Fertig</string>
-    <string name="action_clear">Leeren</string>
-    <string name="action_retry">Erneut versuchen</string>
-    <string name="action_settings">Einstellungen</string>
-    <string name="action_allow">Zulassen</string>
     <string name="search_events_placeholder">Anstehende Termine durchsuchen…</string>
     <string name="search_clear_desc">Suche leeren</string>
 
@@ -33,15 +26,9 @@
     <string name="filter_tomorrow">Morgen</string>
     <string name="filter_all_day">Ganztägig</string>
 
-    <!-- Agenda header & empty states -->
-    <string name="agenda_section_title">Anstehende Termine</string>
-    <string name="agenda_events_count">%1$d Termine</string>
-    <string name="agenda_events_count_one">1 Termin</string>
+    <!-- Agenda empty states -->
     <string name="agenda_empty_title">Keine anstehenden Termine</string>
-    <string name="agenda_empty_subtitle">Dein Kalender ist im gewählten Zeitraum frei. Synchronisiere mit Google Kalender oder erstelle unten einen neuen Termin.</string>
     <string name="agenda_empty_search_title">Keine passenden Termine</string>
-    <string name="agenda_empty_search_subtitle">Versuche einen anderen Suchbegriff oder setze den Kategoriefilter zurück.</string>
-    <string name="agenda_action_reset_filters">Filter zurücksetzen</string>
     <string name="agenda_action_sync_now">Jetzt synchronisieren</string>
     <string name="empty_calendar_illustration_desc">Illustration eines leeren Kalenders</string>
 
@@ -50,7 +37,6 @@
     <string name="permission_card_body">d.o.it Agenda Widget liest direkt aus dem Android-Kalenderanbieter — ganz ohne Cloud-Server oder API-Schlüssel. Erteile die Kalenderberechtigung, um deine Google Kalender-Termine zu synchronisieren.</string>
     <string name="permission_card_action_grant">Kalenderzugriff erlauben</string>
     <string name="permission_card_action_settings">App-Einstellungen öffnen</string>
-    <string name="permission_card_privacy_note">Deine Kalenderdaten bleiben auf deinem Gerät.</string>
 
     <!-- Add / Edit Event Dialog -->
     <string name="dialog_add_event_title">Neuer Kalendertermin</string>
@@ -59,20 +45,14 @@
     <string name="field_event_title_placeholder">z. B. Zahnarzttermin</string>
     <string name="field_event_title_required">Bitte gib einen Termintitel ein</string>
     <string name="field_event_all_day">Ganztägiger Termin</string>
-    <string name="field_event_date">Datum</string>
-    <string name="field_event_start_time">Beginn</string>
-    <string name="field_event_end_time">Ende</string>
     <string name="field_event_location">Ort (optional)</string>
     <string name="field_event_location_placeholder">Adresse, Raum oder Meeting-Link</string>
     <string name="field_event_description">Notizen (optional)</string>
     <string name="field_event_description_placeholder">Details oder Agendanotizen hinzufügen</string>
     <string name="field_event_color">Akzentfarbe</string>
-    <string name="field_event_color_option_desc">Terminfarbe %1$d auswählen</string>
     <string name="action_save_event">Termin speichern</string>
     <string name="action_update_event">Änderungen speichern</string>
     <string name="action_pick_date_desc">Termindatum wählen</string>
-    <string name="action_pick_start_time_desc">Startzeit wählen</string>
-    <string name="action_pick_end_time_desc">Endzeit wählen</string>
 
     <!-- Event Detail Dialog -->
     <string name="detail_calendar_label">Kalender</string>
@@ -81,15 +61,11 @@
     <string name="detail_notes_label">Notizen</string>
     <string name="detail_action_join_meeting">Beitreten / Link öffnen</string>
     <string name="detail_action_open_gcal">Im Kalender öffnen</string>
-    <string name="detail_delete_confirm_title">Diesen Termin löschen?</string>
     <string name="detail_delete_confirm_message">\"%1$s\" wird dauerhaft aus deinem Kalender entfernt.</string>
     <string name="detail_action_confirm_delete">Löschen</string>
-    <string name="event_item_link_badge_desc">Termin enthält einen Meeting-Link</string>
 
     <!-- Widget Customizer & Preview -->
     <string name="widget_preview_header">Live-Widget-Vorschau</string>
-    <string name="widget_preview_subtitle">Entspricht deinem Startbildschirm</string>
-    <string name="widget_customizer_title">Widget-Darstellung</string>
     <string name="widget_customizer_theme_label">Farbschema</string>
     <string name="widget_customizer_opacity_label">Hintergrund-Deckkraft</string>
     <string name="widget_customizer_opacity_value">%1$d%%</string>
@@ -98,8 +74,6 @@
     <string name="widget_customizer_horizon_days">%1$d Tage</string>
     <string name="widget_customizer_calendars_label">Sichtbare Kalender</string>
     <string name="widget_customizer_calendars_all">Alle Kalender</string>
-    <string name="widget_customizer_calendars_selected">%1$d ausgewählt</string>
-    <string name="widget_customizer_pin_button">Widget zum Startbildschirm hinzufügen</string>
     <string name="widget_theme_material_you">Material You</string>
     <string name="widget_theme_classic_blue">Google Blau</string>
     <string name="widget_theme_dark_slate">Mitternacht Dunkel</string>
@@ -108,9 +82,7 @@
     <string name="widget_density_compact">Kompakt</string>
     <string name="widget_density_cozy">Normal</string>
     <string name="widget_density_spacious">Groß</string>
-    <string name="widget_customizer_subtitle">Deckkraft, Farbschema und Kalenderquellen anpassen</string>
     <string name="widget_customizer_custom_filter">Eigener Filter</string>
-    <string name="widget_customizer_display_toggles">Anzeigeoptionen</string>
     <string name="widget_customizer_title_lines_label">Titelzeilen</string>
     <string name="widget_title_lines_full">Vollständig</string>
     <string name="widget_title_lines_two">2 Zeilen</string>
@@ -161,7 +133,6 @@
     <string name="error_add_event_failed">Termin konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
     <string name="error_update_event_failed">Termin konnte nicht aktualisiert werden. Bitte erneut versuchen.</string>
     <string name="error_delete_event_failed">Termin konnte nicht gelöscht werden. Bitte erneut versuchen.</string>
-    <string name="msg_saved_locally_only">Lokal gespeichert. Schreibberechtigung erteilen, um mit Google Kalender zu synchronisieren.</string>
     <string name="msg_open_link_failed">Link konnte auf diesem Gerät nicht geöffnet werden.</string>
     <string name="msg_open_calendar_app_failed">Keine Kalender-App zum Öffnen dieses Termins verfügbar.</string>
     <string name="msg_widget_pin_requested">Agenda-Widget wird zum Startbildschirm hinzugefügt…</string>
@@ -172,7 +143,6 @@
     <string name="action_troubleshoot_sync">Synchronisierung prüfen</string>
     <string name="diagnostics_sheet_title">Kalender-Synchronisierungsdiagnose</string>
     <string name="diagnostics_sheet_subtitle">Live-Prüfung von Android CalendarContract &amp; Sync Adapter</string>
-    <string name="diagnostics_open_desc">Synchronisierungsdiagnose öffnen</string>
     <string name="diagnostics_refresh_desc">Diagnose aktualisieren</string>
     <string name="diagnostics_close_desc">Diagnose schließen</string>
     <string name="diagnostics_section_system">System &amp; Abfragezeitraum</string>
@@ -195,25 +165,10 @@
     <string name="diagnostics_no_syncable_accounts_msg">Keine synchronisierbaren Google-Konten gefunden. Füge ein Konto in den Android-Einstellungen hinzu.</string>
     <string name="diagnostics_open_settings_failed">Android-Sync-Einstellungen konnten auf diesem Gerät nicht geöffnet werden.</string>
     <string name="diagnostics_hidden_events_banner">%1$d Termin(e) in den nächsten 60 Tagen durch aktuelle Filter ausgeblendet (%2$d-Tage-Fenster).</string>
-    <string name="diagnostics_status_healthy">In Ordnung</string>
-    <string name="diagnostics_status_attention">Handlung nötig</string>
-    <string name="diagnostics_label_permission">Kalenderberechtigung</string>
-    <string name="diagnostics_label_master_sync">Globale Auto-Sync</string>
-    <string name="diagnostics_label_horizon">Abfragezeitraum</string>
-    <string name="diagnostics_label_cached_events">Zwischengespeichert</string>
-    <string name="diagnostics_label_upcoming_60d">Anstehend (60T)</string>
     <string name="diagnostics_value_granted">Erteilt</string>
     <string name="diagnostics_value_missing">Fehlt</string>
-    <string name="diagnostics_value_enabled">Aktiviert</string>
-    <string name="diagnostics_value_disabled">Deaktiviert</string>
-    <string name="diagnostics_calendar_sync_on">Sync EIN</string>
-    <string name="diagnostics_calendar_sync_off">Sync AUS</string>
-    <string name="diagnostics_calendar_visible">Sichtbar</string>
-    <string name="diagnostics_calendar_hidden">Ausgeblendet</string>
-    <string name="diagnostics_calendar_events_count">%1$d anstehend</string>
 
     <!-- About & Updates Bottom Sheet -->
-    <string name="about_open_desc">Über d.o.it Agenda Widget und Updates</string>
     <string name="about_sheet_title">Über d.o.it Agenda Widget</string>
     <string name="about_sheet_subtitle">Nativer Android-Kalender-Begleiter &amp; Startbildschirm-Widgets</string>
     <string name="about_version_label">Version</string>
@@ -234,7 +189,6 @@
     <string name="about_action_open_release">Release auf GitHub ansehen</string>
     <string name="about_action_open_diagnostics">Sync-Diagnose öffnen</string>
     <string name="about_action_app_language">App-Sprache</string>
-    <string name="about_language_hint">Sprache ändern unter Android-Einstellungen → Apps → d.o.it Agenda Widget → Sprache.</string>
 
     <!-- Additional localized dialog, empty state, and permission copy -->
     <string name="action_ok">OK</string>

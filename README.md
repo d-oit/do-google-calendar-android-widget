@@ -69,5 +69,7 @@ bash scripts/bump-version.sh patch --dry-run
 - [Privacy Policy](PRIVACY.md)
 - [Release Management Playbook](docs/RELEASE.md)
 - [Testing & QA Playbook](docs/TESTING.md)
+- [DORA Metrics & Delivery Telemetry](docs/DORA.md)
+- [Android Release Operations Skill](.github/skills/android-release-ops/SKILL.md)
 - [Changelog](CHANGELOG.md)
 - [License (Apache-2.0)](LICENSE)

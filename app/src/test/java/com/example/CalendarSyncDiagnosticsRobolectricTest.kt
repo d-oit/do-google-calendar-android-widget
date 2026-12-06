@@ -13,7 +13,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.CalendarContract
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,13 +36,16 @@ import com.example.data.repository.CalendarAccountInfo
 import com.example.data.repository.CalendarRepository
 import com.example.ui.CalendarViewModel
 import com.example.ui.components.SyncDiagnosticsSheetContent
-import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.AgendaWidgetTheme
 import com.example.widget.CalendarAgendaViewsFactory
 import com.example.widget.CalendarGlanceWidgetContent
 import com.example.widget.WidgetThemeHelper
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -319,14 +322,17 @@ class CalendarSyncDiagnosticsRobolectricTest {
 
     @Test
     fun `CUJ_32_content_observer_detects_provider_event_arrival`() = runBlocking {
-        val observedDeferred = async {
+        val observedDeferred = async(start = CoroutineStart.UNDISPATCHED) {
             repository.observeCalendarChanges().first()
         }
+        yield()
         ShadowLooper.idleMainLooper()
         context.contentResolver.notifyChange(CalendarContract.Events.CONTENT_URI, null)
         ShadowLooper.idleMainLooper()
 
-        observedDeferred.await()
+        withTimeout(5_000L) {
+            observedDeferred.await()
+        }
         assertTrue(observedDeferred.isCompleted)
     }
 
@@ -375,7 +381,7 @@ class CalendarSyncDiagnosticsRobolectricTest {
         )
 
         composeTestRule.setContent {
-            MyApplicationTheme(dynamicColor = false) {
+            AgendaWidgetTheme(dynamicColor = false) {
                 SyncDiagnosticsSheetContent(
                     diagnostics = sampleDiag,
                     isRunningDiagnostics = false,
@@ -512,7 +518,7 @@ private class FakeCalendarContractProvider : ContentProvider() {
                     CalendarContract.Calendars.SYNC_EVENTS -> cal.syncEvents
                     else -> null
                 }
-            }.toTypedArray()
+            }.toTypedArray<Any?>()
             cursor.addRow(row)
         }
         return cursor
@@ -557,7 +563,7 @@ private class FakeCalendarContractProvider : ContentProvider() {
                         CalendarContract.Instances.EVENT_TIMEZONE -> "UTC"
                         else -> null
                     }
-                }.toTypedArray()
+                }.toTypedArray<Any?>()
                 cursor.addRow(row)
             }
         return cursor
@@ -610,7 +616,7 @@ private class FakeCalendarContractProvider : ContentProvider() {
                     CalendarContract.Events.RRULE -> evt.rrule
                     else -> null
                 }
-            }.toTypedArray()
+            }.toTypedArray<Any?>()
             cursor.addRow(row)
         }
         return cursor

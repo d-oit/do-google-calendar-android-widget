@@ -7,8 +7,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import android.provider.CalendarContract
 import com.example.data.model.CalendarDiagnosticEntry
 import com.example.data.model.CalendarSyncDiagnostics
@@ -37,7 +37,7 @@ class CalendarSyncDiagnosticsHelper(
             val pm = context.packageManager
             val launchIntent = pm.getLaunchIntentForPackage(GOOGLE_CALENDAR_PACKAGE)
             if (launchIntent != null) return true
-            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time"))
+            val viewIntent = Intent(Intent.ACTION_VIEW, "content://com.android.calendar/time".toUri())
             pm.resolveActivity(viewIntent, PackageManager.MATCH_DEFAULT_ONLY) != null
         } catch (e: Exception) {
             AppLogger.w(AppLogger.TAG_SYNC, "Unable to query installed calendar apps", e)

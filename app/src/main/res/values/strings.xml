@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">d.o.it Agenda Widget</string>
     <string name="classic_widget_label">Calendar Agenda</string>
     <string name="widget_description">Displays your upcoming Google Calendar agenda with quick refresh and direct tap-to-open.</string>
@@ -9,16 +9,9 @@
     <string name="tab_widget_setup">Widget Setup</string>
     <string name="action_sync_calendar">Sync with Google Calendar</string>
     <string name="action_add_event">Add Event</string>
-    <string name="action_edit_event">Edit Event</string>
     <string name="action_delete_event">Delete Event</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_save">Save</string>
     <string name="action_close">Close</string>
-    <string name="action_done">Done</string>
-    <string name="action_clear">Clear</string>
-    <string name="action_retry">Retry</string>
-    <string name="action_settings">Settings</string>
-    <string name="action_allow">Allow</string>
     <string name="search_events_placeholder">Search upcoming events…</string>
     <string name="search_clear_desc">Clear search</string>
 
@@ -33,15 +26,9 @@
     <string name="filter_tomorrow">Tomorrow</string>
     <string name="filter_all_day">All-Day</string>
 
-    <!-- Agenda header & empty states -->
-    <string name="agenda_section_title">Upcoming Schedule</string>
-    <string name="agenda_events_count">%1$d events</string>
-    <string name="agenda_events_count_one">1 event</string>
+    <!-- Agenda empty states -->
     <string name="agenda_empty_title">No upcoming events scheduled</string>
-    <string name="agenda_empty_subtitle">Your calendar is clear for the selected window. Sync with Google Calendar or add a new event below.</string>
     <string name="agenda_empty_search_title">No matching events</string>
-    <string name="agenda_empty_search_subtitle">Try a different keyword or reset your category filter.</string>
-    <string name="agenda_action_reset_filters">Clear Filters</string>
     <string name="agenda_action_sync_now">Sync Now</string>
     <string name="empty_calendar_illustration_desc">Empty calendar schedule illustration</string>
 
@@ -50,7 +37,6 @@
     <string name="permission_card_body">d.o.it Agenda Widget reads directly from your Android Calendar provider — no cloud server or API keys required. Grant Calendar permission to sync your Google Calendar events.</string>
     <string name="permission_card_action_grant">Grant Calendar Access</string>
     <string name="permission_card_action_settings">Open App Settings</string>
-    <string name="permission_card_privacy_note">Your calendar data stays on your device.</string>
 
     <!-- Add / Edit Event Dialog -->
     <string name="dialog_add_event_title">New Calendar Event</string>
@@ -59,20 +45,14 @@
     <string name="field_event_title_placeholder">e.g. Dentist appointment</string>
     <string name="field_event_title_required">Please enter an event title</string>
     <string name="field_event_all_day">All-day event</string>
-    <string name="field_event_date">Date</string>
-    <string name="field_event_start_time">Start</string>
-    <string name="field_event_end_time">End</string>
     <string name="field_event_location">Location (optional)</string>
     <string name="field_event_location_placeholder">Address, room, or meeting URL</string>
     <string name="field_event_description">Notes (optional)</string>
     <string name="field_event_description_placeholder">Add details or agenda notes</string>
     <string name="field_event_color">Accent Color</string>
-    <string name="field_event_color_option_desc">Select event color %1$d</string>
     <string name="action_save_event">Save Event</string>
     <string name="action_update_event">Save Changes</string>
     <string name="action_pick_date_desc">Choose event date</string>
-    <string name="action_pick_start_time_desc">Choose start time</string>
-    <string name="action_pick_end_time_desc">Choose end time</string>
 
     <!-- Event Detail Dialog -->
     <string name="detail_calendar_label">Calendar</string>
@@ -81,25 +61,19 @@
     <string name="detail_notes_label">Notes</string>
     <string name="detail_action_join_meeting">Join / Open Link</string>
     <string name="detail_action_open_gcal">Open in Calendar</string>
-    <string name="detail_delete_confirm_title">Delete this event?</string>
     <string name="detail_delete_confirm_message">\"%1$s\" will be permanently removed from your calendar.</string>
     <string name="detail_action_confirm_delete">Delete</string>
-    <string name="event_item_link_badge_desc">Event contains a meeting link</string>
 
     <!-- Widget Customizer & Preview -->
     <string name="widget_preview_header">Live Widget Preview</string>
-    <string name="widget_preview_subtitle">Matches your home screen layout</string>
-    <string name="widget_customizer_title">Widget Appearance</string>
     <string name="widget_customizer_theme_label">Color Theme</string>
     <string name="widget_customizer_opacity_label">Background Opacity</string>
     <string name="widget_customizer_opacity_value">%1$d%%</string>
     <string name="widget_customizer_density_label">Text Density</string>
     <string name="widget_customizer_horizon_label">Upcoming Horizon</string>
-    <string name="widget_customizer_horizon_days">%1$d days</string>
+    <string name="widget_customizer_horizon_days" tools:ignore="PluralsCandidate">%1$d days</string>
     <string name="widget_customizer_calendars_label">Visible Calendars</string>
     <string name="widget_customizer_calendars_all">All calendars</string>
-    <string name="widget_customizer_calendars_selected">%1$d selected</string>
-    <string name="widget_customizer_pin_button">Add Widget to Home Screen</string>
     <string name="widget_theme_material_you">Material You</string>
     <string name="widget_theme_classic_blue">Google Blue</string>
     <string name="widget_theme_dark_slate">Midnight Dark</string>
@@ -108,9 +82,7 @@
     <string name="widget_density_compact">Compact</string>
     <string name="widget_density_cozy">Regular</string>
     <string name="widget_density_spacious">Large</string>
-    <string name="widget_customizer_subtitle">Customize opacity, theme, and calendar sources</string>
     <string name="widget_customizer_custom_filter">Custom Filter</string>
-    <string name="widget_customizer_display_toggles">Display Toggles</string>
     <string name="widget_customizer_title_lines_label">Event Title Lines</string>
     <string name="widget_title_lines_full">Full</string>
     <string name="widget_title_lines_two">2 Lines</string>
@@ -161,7 +133,6 @@
     <string name="error_add_event_failed">Could not save event. Please try again.</string>
     <string name="error_update_event_failed">Could not update event. Please try again.</string>
     <string name="error_delete_event_failed">Could not delete event. Please try again.</string>
-    <string name="msg_saved_locally_only">Saved locally. Grant calendar write permission to sync to Google Calendar.</string>
     <string name="msg_open_link_failed">Unable to open link on this device.</string>
     <string name="msg_open_calendar_app_failed">No Calendar app available to open this event.</string>
     <string name="msg_widget_pin_requested">Adding Agenda widget to Home Screen…</string>
@@ -172,7 +143,6 @@
     <string name="action_troubleshoot_sync">Troubleshoot Sync</string>
     <string name="diagnostics_sheet_title">Calendar Sync Diagnostics</string>
     <string name="diagnostics_sheet_subtitle">Live Android CalendarContract &amp; Sync Adapter inspection</string>
-    <string name="diagnostics_open_desc">Open calendar sync diagnostics</string>
     <string name="diagnostics_refresh_desc">Refresh diagnostics</string>
     <string name="diagnostics_close_desc">Close diagnostics</string>
     <string name="diagnostics_section_system">System &amp; Query Window</string>
@@ -190,30 +160,15 @@
     <string name="diagnostics_action_expand_filters">Expand to 30 Days &amp; Show All</string>
     <string name="diagnostics_report_copied">Sanitized diagnostic report copied to clipboard.</string>
     <string name="diagnostics_no_calendars_found">No calendars found in Android CalendarContract.</string>
-    <string name="diagnostics_sync_requested_msg">Requested Google Calendar sync for %1$d account(s). Events will appear as soon as Android sync finishes.</string>
-    <string name="diagnostics_repaired_and_synced_msg">Enabled sync on %1$d calendar(s) and requested Google account sync.</string>
+    <string name="diagnostics_sync_requested_msg" tools:ignore="PluralsCandidate">Requested Google Calendar sync for %1$d account(s). Events will appear as soon as Android sync finishes.</string>
+    <string name="diagnostics_repaired_and_synced_msg" tools:ignore="PluralsCandidate">Enabled sync on %1$d calendar(s) and requested Google account sync.</string>
     <string name="diagnostics_no_syncable_accounts_msg">No Google sync accounts found on device. Add a Google account in Android Settings.</string>
     <string name="diagnostics_open_settings_failed">Unable to open Android Sync Settings on this device.</string>
-    <string name="diagnostics_hidden_events_banner">Found %1$d event(s) in the next 60 days hidden by current filters (%2$d-day window).</string>
-    <string name="diagnostics_status_healthy">Healthy</string>
-    <string name="diagnostics_status_attention">Action Needed</string>
-    <string name="diagnostics_label_permission">Calendar Permission</string>
-    <string name="diagnostics_label_master_sync">Master Auto-Sync</string>
-    <string name="diagnostics_label_horizon">Query Horizon</string>
-    <string name="diagnostics_label_cached_events">Cached Events</string>
-    <string name="diagnostics_label_upcoming_60d">Upcoming (60d)</string>
+    <string name="diagnostics_hidden_events_banner" tools:ignore="PluralsCandidate">Found %1$d event(s) in the next 60 days hidden by current filters (%2$d-day window).</string>
     <string name="diagnostics_value_granted">Granted</string>
     <string name="diagnostics_value_missing">Missing</string>
-    <string name="diagnostics_value_enabled">Enabled</string>
-    <string name="diagnostics_value_disabled">Disabled</string>
-    <string name="diagnostics_calendar_sync_on">Sync ON</string>
-    <string name="diagnostics_calendar_sync_off">Sync OFF</string>
-    <string name="diagnostics_calendar_visible">Visible</string>
-    <string name="diagnostics_calendar_hidden">Hidden</string>
-    <string name="diagnostics_calendar_events_count">%1$d upcoming</string>
 
     <!-- About & Updates Bottom Sheet -->
-    <string name="about_open_desc">About d.o.it Agenda Widget and updates</string>
     <string name="about_sheet_title">About d.o.it Agenda Widget</string>
     <string name="about_sheet_subtitle">Native Android Calendar companion &amp; home screen widgets</string>
     <string name="about_version_label">Version</string>
@@ -234,7 +189,6 @@
     <string name="about_action_open_release">View Release on GitHub</string>
     <string name="about_action_open_diagnostics">Open Sync Diagnostics</string>
     <string name="about_action_app_language">App Language</string>
-    <string name="about_language_hint">Change language in Android System Settings → Apps → d.o.it Agenda Widget → Language.</string>
 
     <!-- Additional localized dialog, empty state, and permission copy -->
     <string name="action_ok">OK</string>
@@ -259,7 +213,7 @@
     <string name="agenda_empty_search_query_subtitle">We couldn\'t find any events matching \"%1$s\". Try checking for typos or searching a different keyword.</string>
     <string name="status_permission_needed_sync">Calendar permission required to sync Google accounts</string>
     <string name="status_synced_with_account">Synced with %1$s</string>
-    <string name="status_synced_calendars_count">%1$d Google Calendars</string>
+    <string name="status_synced_calendars_count" tools:ignore="PluralsCandidate">%1$d Google Calendars</string>
     <string name="status_local_calendar_active">Local calendar active (Add Google account in Android Settings)</string>
     <string name="diagnostics_logs_show">Show</string>
     <string name="diagnostics_logs_hide">Hide</string>
@@ -291,7 +245,7 @@
     <string name="glance_configure_all_calendars_title">Show all calendars</string>
     <string name="glance_configure_all_calendars_desc">Automatically includes all synced Google and device calendars</string>
     <string name="glance_configure_summary_all">Showing events from all synced calendars</string>
-    <string name="glance_configure_summary_selected">Showing %1$d of %2$d calendars</string>
+    <string name="glance_configure_summary_selected" tools:ignore="PluralsCandidate">Showing %1$d of %2$d calendars</string>
     <string name="glance_configure_summary_none">Select at least one calendar to show events</string>
     <string name="glance_configure_section_google">Google Calendars (%1$d)</string>
     <string name="glance_configure_section_other">Other Device Calendars (%1$d)</string>

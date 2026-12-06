@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.provider.Settings
+import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -92,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -202,6 +204,7 @@ fun CalendarMainScreen(
     initialTab: Int = 0
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
@@ -454,8 +457,8 @@ fun CalendarMainScreen(
                                 onClick = {
                                     isOverflowMenuOpen = false
                                     viewModel.resetWidgetPreferencesToDefault(
-                                        confirmationMessage = context.getString(R.string.msg_widget_reset_defaults),
-                                        undoActionLabel = context.getString(R.string.action_undo)
+                                        confirmationMessage = resources.getString(R.string.msg_widget_reset_defaults),
+                                        undoActionLabel = resources.getString(R.string.action_undo)
                                     )
                                 },
                                 modifier = Modifier.testTag("overflow_reset_item")
@@ -568,7 +571,7 @@ fun CalendarMainScreen(
                                 onOpenCalendar = {
                                     if (!openGoogleCalendarApp(context)) {
                                         viewModel.notifyMessage(
-                                            context.getString(R.string.msg_open_calendar_app_failed),
+                                            resources.getString(R.string.msg_open_calendar_app_failed),
                                             isError = true
                                         )
                                     }
@@ -754,7 +757,7 @@ fun CalendarMainScreen(
                                     onOpenCalendar = {
                                         if (!openGoogleCalendarApp(context)) {
                                             viewModel.notifyMessage(
-                                                context.getString(R.string.msg_open_calendar_app_failed),
+                                                resources.getString(R.string.msg_open_calendar_app_failed),
                                                 isError = true
                                             )
                                         }
@@ -870,7 +873,7 @@ fun CalendarMainScreen(
             onCheckForUpdates = { viewModel.checkForUpdates() },
             onOpenReleaseUrl = { url ->
                 if (!openSafeHttpsUrl(context, url)) {
-                    viewModel.notifyMessage(context.getString(R.string.msg_open_link_failed), isError = true)
+                    viewModel.notifyMessage(resources.getString(R.string.msg_open_link_failed), isError = true)
                 }
             },
             onOpenDiagnostics = { viewModel.openDiagnosticsSheet() },
@@ -891,7 +894,7 @@ fun CalendarMainScreen(
             onOpenSyncSettings = {
                 if (!openAndroidSyncSettings(context)) {
                     viewModel.notifyMessage(
-                        context.getString(R.string.diagnostics_open_settings_failed),
+                        resources.getString(R.string.diagnostics_open_settings_failed),
                         isError = true
                     )
                 }
@@ -899,14 +902,14 @@ fun CalendarMainScreen(
             onOpenGoogleCalendar = {
                 if (!openGoogleCalendarApp(context)) {
                     viewModel.notifyMessage(
-                        context.getString(R.string.msg_open_calendar_app_failed),
+                        resources.getString(R.string.msg_open_calendar_app_failed),
                         isError = true
                     )
                 }
             },
             onCopyReport = { reportText ->
                 copySensitiveTextToClipboard(context, reportText)
-                viewModel.notifyMessage(context.getString(R.string.diagnostics_report_copied))
+                viewModel.notifyMessage(resources.getString(R.string.diagnostics_report_copied))
             }
         )
     }
@@ -948,7 +951,7 @@ private fun openAppLanguageSettings(context: Context) {
 }
 
 private fun openSafeHttpsUrl(context: Context, url: String): Boolean {
-    val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    val parsed = runCatching { url.toUri() }.getOrNull() ?: return false
     if (!parsed.scheme.equals("https", ignoreCase = true) || parsed.host.isNullOrBlank()) {
         return false
     }
@@ -993,7 +996,7 @@ private fun openGoogleCalendarApp(context: Context): Boolean {
             context.startActivity(launchIntent)
             return true
         }
-        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time")).apply {
+        val viewIntent = Intent(Intent.ACTION_VIEW, "content://com.android.calendar/time".toUri()).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
         context.startActivity(viewIntent)

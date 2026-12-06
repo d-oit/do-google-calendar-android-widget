@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -66,13 +67,15 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
+                <!-- Separate ImageView required because widget_sync_dot is tinted independently via RemoteViews.setInt -->
                 <LinearLayout
                     android:id="@+id/widget_sync_status_row"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="1dp"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    tools:ignore="UseCompoundDrawables">
 
                     <ImageView
                         android:id="@+id/widget_sync_dot"
@@ -91,7 +94,7 @@
                         android:maxLines="1"
                         android:text="@string/widget_sync_never"
                         android:textColor="#5F6368"
-                        android:textSize="10sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
 

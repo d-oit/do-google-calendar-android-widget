@@ -38,10 +38,10 @@ fun AgendaScheduleContent(
     onSelectEvent: (EventEntity) -> Unit,
     onDeleteEvent: (String) -> Unit,
     onOpenAddEvent: () -> Unit,
+    modifier: Modifier = Modifier,
     onSyncNow: () -> Unit = {},
     onOpenDiagnostics: (() -> Unit)? = null,
-    onExpandFiltersQuickFix: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onExpandFiltersQuickFix: (() -> Unit)? = null
 ) {
     val dynamicCalendarSources = remember(uiState.availableCalendars) {
         uiState.availableCalendars

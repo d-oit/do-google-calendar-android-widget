@@ -1,0 +1,56 @@
+name: DORA Delivery & Stability Metrics
+
+on:
+  schedule:
+    # Weekly Monday 07:00 UTC executive & engineering DORA snapshot
+    - cron: '0 7 * * 1'
+  workflow_run:
+    workflows: ["Android Release Pipeline"]
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      window_days:
+        description: 'Rolling lookback window in days'
+        required: false
+        type: string
+        default: '30'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  compute-dora-metrics:
+    name: Compute DORA Metrics (DF, LTFC, CFR, MTTR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Calculate DORA metrics
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          WINDOW_DAYS: ${{ inputs.window_days || '30' }}
+        run: |
+          mkdir -p dora-reports
+          python3 scripts/dora-metrics.py \
+            --days "${WINDOW_DAYS}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --json-out dora-reports/dora-metrics.json \
+            --md-out dora-reports/dora-summary.md
+          cat dora-reports/dora-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload DORA metrics report artifact
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dora-metrics-report
+          path: dora-reports/
+          retention-days: 90

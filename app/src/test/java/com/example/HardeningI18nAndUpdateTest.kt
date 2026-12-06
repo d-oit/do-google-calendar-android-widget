@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -12,6 +12,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasText
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.db.AppDatabase
@@ -34,6 +38,7 @@ import com.example.widget.CalendarAgendaWidgetProvider
 import com.example.widget.CalendarGlanceWidgetContent
 import com.example.widget.WidgetThemeHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,8 +52,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -149,7 +156,10 @@ class HardeningI18nAndUpdateTest {
 
     @Test
     fun `i18n_es_fr_de_translations_load_cleanly_with_valid_format_specifiers`() {
-        val locales = listOf(Locale("en"), Locale("es"), Locale("fr"), Locale("de"))
+        val esLocale = Locale.forLanguageTag("es")
+        val frLocale = Locale.forLanguageTag("fr")
+        val deLocale = Locale.forLanguageTag("de")
+        val locales = listOf(Locale.ENGLISH, esLocale, frLocale, deLocale)
         val simpleResIds = listOf(
             R.string.app_name,
             R.string.tab_agenda,
@@ -179,9 +189,9 @@ class HardeningI18nAndUpdateTest {
         }
 
         // Verify distinct localized values across es/fr/de for Today header
-        val esCtx = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale("es")) })
-        val frCtx = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale("fr")) })
-        val deCtx = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale("de")) })
+        val esCtx = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(esLocale) })
+        val frCtx = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(frLocale) })
+        val deCtx = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(deLocale) })
         assertEquals("Hoy", esCtx.getString(R.string.day_header_today))
         assertEquals("Aujourd'hui", frCtx.getString(R.string.day_header_today))
         assertEquals("Heute", deCtx.getString(R.string.day_header_today))
@@ -203,15 +213,26 @@ class HardeningI18nAndUpdateTest {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        val viewModelStore = ViewModelStore()
+        var viewModel: CalendarViewModel? = null
         try {
             val prefsManager = WidgetPreferencesManager.getInstance(context)
             val repo = CalendarRepository(context, db.eventDao(), prefsManager)
-            val viewModel = CalendarViewModel(repo, prefsManager)
+            val createdViewModel = ViewModelProvider(
+                viewModelStore,
+                object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        return CalendarViewModel(repo, prefsManager) as T
+                    }
+                }
+            )[CalendarViewModel::class.java]
+            viewModel = createdViewModel
 
             val todayStart = CalendarDateFormatter.getStartOfTodayMillis()
             val tomorrowStart = todayStart + CalendarDateFormatter.DAY_MILLIS
-            assertFalse(viewModel.refreshDayBoundaryIfNeeded(nowMillis = todayStart + 1_000L))
-            assertTrue(viewModel.refreshDayBoundaryIfNeeded(nowMillis = tomorrowStart + 1_000L))
+            assertFalse(createdViewModel.refreshDayBoundaryIfNeeded(nowMillis = todayStart + 1_000L))
+            assertTrue(createdViewModel.refreshDayBoundaryIfNeeded(nowMillis = tomorrowStart + 1_000L))
 
             // Verify locale-independent AgendaFilterCategory mapping
             assertEquals(AgendaFilterCategory.Today, AgendaFilterCategory.fromKey("Today"))
@@ -221,6 +242,13 @@ class HardeningI18nAndUpdateTest {
                 AgendaFilterCategory.fromKey("Personal")
             )
         } finally {
+            viewModelStore.clear()
+            val scopeJob = viewModel?.viewModelScope?.coroutineContext?.get(Job)
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (scopeJob != null && !scopeJob.isCompleted && System.currentTimeMillis() < deadline) {
+                ShadowLooper.idleMainLooper(10, TimeUnit.MILLISECONDS)
+                Thread.sleep(10)
+            }
             db.close()
         }
     }

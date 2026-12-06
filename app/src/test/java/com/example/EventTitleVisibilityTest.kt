@@ -6,10 +6,18 @@ import android.content.res.Configuration
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
@@ -204,24 +212,26 @@ class EventTitleVisibilityTest {
     }
 
     @Test
-    fun `glance_widget_renders_full_title_and_respects_time_and_calendar_visibility`() = runGlanceAppWidgetUnitTest {
-        setContext(context)
-        setAppWidgetSize(DpSize(300.dp, 260.dp))
+    fun `glance_widget_renders_full_title_and_respects_time_and_calendar_visibility`() {
         val event = sampleLongTitleEvent()
 
         val defaultPrefs = WidgetPreferences()
         val theme = WidgetThemeHelper.resolveColors(context, defaultPrefs)
-        provideComposable {
-            CalendarGlanceWidgetContent(
-                events = listOf(event),
-                prefs = defaultPrefs,
-                theme = theme,
-                hasPermission = true
-            )
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(300.dp, 260.dp))
+            provideComposable {
+                CalendarGlanceWidgetContent(
+                    events = listOf(event),
+                    prefs = defaultPrefs,
+                    theme = theme,
+                    hasPermission = true
+                )
+            }
+            onNode(hasTestTag("glance_event_title_${event.id}")).assertHasText(longTitle)
+            onNode(hasTestTag("glance_event_time_${event.id}")).assertExists()
+            onNode(hasTestTag("glance_event_calendar_${event.id}")).assertHasText(event.calendarId)
         }
-        onNode(hasTestTag("glance_event_title_${event.id}")).assertHasText(longTitle)
-        onNode(hasTestTag("glance_event_time_${event.id}")).assertExists()
-        onNode(hasTestTag("glance_event_calendar_${event.id}")).assertHasText(event.calendarId)
 
         val minimalPrefs = WidgetPreferences(
             titleLineLimit = WidgetTitleLineLimit.FULL,
@@ -229,43 +239,51 @@ class EventTitleVisibilityTest {
             showCalendarName = false,
             showLocations = false
         )
-        provideComposable {
-            CalendarGlanceWidgetContent(
-                events = listOf(event),
-                prefs = minimalPrefs,
-                theme = WidgetThemeHelper.resolveColors(context, minimalPrefs),
-                hasPermission = true
-            )
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(300.dp, 260.dp))
+            provideComposable {
+                CalendarGlanceWidgetContent(
+                    events = listOf(event),
+                    prefs = minimalPrefs,
+                    theme = WidgetThemeHelper.resolveColors(context, minimalPrefs),
+                    hasPermission = true
+                )
+            }
+            onNode(hasText(longTitle)).assertExists()
+            onNode(hasTestTag("glance_event_time_${event.id}")).assertDoesNotExist()
+            onNode(hasTestTag("glance_event_calendar_${event.id}")).assertDoesNotExist()
+            onNode(hasTestTag("glance_event_location_${event.id}")).assertDoesNotExist()
         }
-        onNode(hasText(longTitle)).assertExists()
-        onNode(hasTestTag("glance_event_time_${event.id}")).assertDoesNotExist()
-        onNode(hasTestTag("glance_event_calendar_${event.id}")).assertDoesNotExist()
-        onNode(hasTestTag("glance_event_location_${event.id}")).assertDoesNotExist()
     }
 
     @Test
     fun `preview_agenda_card_and_customizer_controls_update_visibility_options`() {
-        val event = sampleLongTitleEvent()
-        var currentPrefs = WidgetPreferences()
+        var currentPrefs by mutableStateOf(WidgetPreferences())
 
         composeTestRule.setContent {
             AgendaWidgetTheme(dynamicColor = false) {
-                WidgetCustomizerControls(
-                    preferences = currentPrefs,
-                    availableCalendars = emptyList(),
-                    onUpdatePreferences = { currentPrefs = it }
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    WidgetCustomizerControls(
+                        preferences = currentPrefs,
+                        availableCalendars = emptyList(),
+                        onUpdatePreferences = { currentPrefs = it }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("title_lines_chip_two_lines").performClick()
+        composeTestRule.onNodeWithTag("title_lines_chip_two_lines").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         assertEquals(WidgetTitleLineLimit.TWO_LINES, currentPrefs.titleLineLimit)
 
-        composeTestRule.onNodeWithTag("time_display_chip_start_only").performClick()
+        composeTestRule.onNodeWithTag("time_display_chip_start_only").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         assertEquals(WidgetTimeDisplayMode.START_ONLY, currentPrefs.timeDisplayMode)
 
-        composeTestRule.onNodeWithTag("show_calendar_name_switch").performClick()
+        composeTestRule.onNodeWithTag("show_calendar_name_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         assertFalse(currentPrefs.showCalendarName)
     }
 
@@ -281,7 +299,7 @@ class EventTitleVisibilityTest {
 
         composeTestRule.setContent {
             AgendaWidgetTheme(dynamicColor = false) {
-                androidx.compose.foundation.layout.Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     WidgetPreviewCard(
                         events = listOf(event),
                         preferences = hiddenMetaPrefs,
@@ -305,14 +323,15 @@ class EventTitleVisibilityTest {
         composeTestRule.onNodeWithTag("widget_preview_event_time_${event.id}").assertDoesNotExist()
         composeTestRule.onNodeWithTag("widget_preview_event_calendar_${event.id}").assertDoesNotExist()
 
-        composeTestRule.onNodeWithTag("event_title_${event.id}").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("event_time_${event.id}").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("event_calendar_badge_${event.id}").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("event_item_card_${event.id}").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_title_${event.id}", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("event_time_${event.id}", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("event_calendar_badge_${event.id}", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
     fun `new_visibility_strings_are_localized_in_all_supported_locales`() {
-        val locales = listOf(Locale("en"), Locale("de"), Locale("es"), Locale("fr"))
+        val locales = listOf("en", "de", "es", "fr").map { Locale.forLanguageTag(it) }
         val resIds = listOf(
             R.string.widget_customizer_title_lines_label,
             R.string.widget_title_lines_full,

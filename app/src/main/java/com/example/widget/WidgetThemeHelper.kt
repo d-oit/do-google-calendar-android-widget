@@ -12,6 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.toColorInt
 import com.example.data.pref.WidgetColorTheme
 import com.example.data.pref.WidgetPreferences
 import com.example.ui.theme.AgendaDarkColorScheme
@@ -295,7 +296,7 @@ object WidgetThemeHelper {
             )
         }
         val subtitleColor = if (prefs.opacityPercent == 0 && effectiveDark) {
-            AndroidColor.parseColor("#E1E4E8")
+            "#E1E4E8".toColorInt()
         } else {
             ensureReadableTextColor(
                 preferredColor = rawSubtitleColor,
@@ -372,7 +373,7 @@ object WidgetThemeHelper {
             return opaqueFg
         }
 
-        val targetInk = if (isDarkSurface) AndroidColor.WHITE else AndroidColor.parseColor("#111315")
+        val targetInk = if (isDarkSurface) AndroidColor.WHITE else "#111315".toColorInt()
         var step = 0.2f
         while (step <= 1.0f) {
             val candidate = ColorUtils.blendARGB(opaqueFg, targetInk, step)
@@ -400,7 +401,7 @@ object WidgetThemeHelper {
             return opaqueAccent
         }
 
-        val target = if (isDarkSurface) AndroidColor.WHITE else AndroidColor.parseColor("#121212")
+        val target = if (isDarkSurface) AndroidColor.WHITE else "#121212".toColorInt()
         var step = 0.15f
         while (step <= 0.95f) {
             val candidate = ColorUtils.blendARGB(opaqueAccent, target, step)

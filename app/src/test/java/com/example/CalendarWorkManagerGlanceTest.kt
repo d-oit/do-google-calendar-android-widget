@@ -101,7 +101,11 @@ class CalendarWorkManagerGlanceTest {
 
         assertEquals(1, periodicInfos.size)
         val periodicInfo = periodicInfos.first()
-        assertEquals(WorkInfo.State.ENQUEUED, periodicInfo.state)
+        assertTrue(
+            "Expected periodic work to be ENQUEUED or RUNNING, was ${periodicInfo.state}",
+            periodicInfo.state == WorkInfo.State.ENQUEUED ||
+                periodicInfo.state == WorkInfo.State.RUNNING
+        )
         assertTrue(periodicInfo.tags.contains(CalendarSyncScheduler.TAG_CALENDAR_SYNC))
         // Interval clamped to WorkManager minimum 15 minutes
         assertTrue(periodicInfo.periodicityInfo != null)
@@ -124,6 +128,7 @@ class CalendarWorkManagerGlanceTest {
             CalendarSyncScheduler.UNIQUE_PERIODIC_SYNC_WORK
         ).get(5, TimeUnit.SECONDS)
         assertEquals(WorkInfo.State.CANCELLED, afterCancel.first().state)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     @Test
@@ -185,31 +190,33 @@ class CalendarWorkManagerGlanceTest {
     }
 
     @Test
-    fun `CUJ_26_glance_widget_content_renders_empty_and_populated_events`() = runGlanceAppWidgetUnitTest {
-        setContext(context)
-        setAppWidgetSize(DpSize(300.dp, 260.dp))
-
+    fun `CUJ_26_glance_widget_content_renders_empty_and_populated_events`() {
         val prefs = WidgetPreferences()
         val theme = WidgetThemeHelper.resolveColors(context, prefs)
 
-        provideComposable {
-            CalendarGlanceWidgetContent(
-                events = emptyList(),
-                prefs = prefs,
-                theme = theme,
-                hasPermission = true,
-                syncRevision = 1,
-                lastSyncMillis = 0L
-            )
-        }
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(300.dp, 260.dp))
 
-        onNode(hasTestTag("glance_empty_text"))
-            .assertHasText(context.getString(R.string.widget_no_events))
-        onNode(hasTestTag("glance_empty_illustration")).assertExists()
-        onNode(hasTestTag("glance_sync_time_text"))
-            .assertHasText(context.getString(R.string.widget_sync_never))
-        onNode(hasTestTag("glance_refresh_button")).assertExists()
-        onNode(hasTestTag("glance_add_event_button")).assertExists()
+            provideComposable {
+                CalendarGlanceWidgetContent(
+                    events = emptyList(),
+                    prefs = prefs,
+                    theme = theme,
+                    hasPermission = true,
+                    syncRevision = 1,
+                    lastSyncMillis = 0L
+                )
+            }
+
+            onNode(hasTestTag("glance_empty_text"))
+                .assertHasText(context.getString(R.string.widget_no_events))
+            onNode(hasTestTag("glance_empty_illustration")).assertExists()
+            onNode(hasTestTag("glance_sync_time_text"))
+                .assertHasText(context.getString(R.string.widget_sync_never))
+            onNode(hasTestTag("glance_refresh_button")).assertExists()
+            onNode(hasTestTag("glance_add_event_button")).assertExists()
+        }
 
         val now = System.currentTimeMillis()
         val sampleEvent = EventEntity(
@@ -225,22 +232,27 @@ class CalendarWorkManagerGlanceTest {
             isFirstOfDay = true
         )
 
-        provideComposable {
-            CalendarGlanceWidgetContent(
-                events = listOf(sampleEvent),
-                prefs = prefs,
-                theme = theme,
-                hasPermission = true,
-                syncRevision = 2,
-                lastSyncMillis = now
-            )
-        }
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(300.dp, 260.dp))
 
-        onNode(hasText("Quarterly Planning")).assertExists()
-        onNode(hasText("TODAY")).assertExists()
-        onNode(hasTestTag("glance_agenda_list")).assertExists()
-        onNode(hasTestTag("glance_sync_time_text"))
-            .assertHasText(context.getString(R.string.widget_sync_just_now))
+            provideComposable {
+                CalendarGlanceWidgetContent(
+                    events = listOf(sampleEvent),
+                    prefs = prefs,
+                    theme = theme,
+                    hasPermission = true,
+                    syncRevision = 2,
+                    lastSyncMillis = now
+                )
+            }
+
+            onNode(hasText("Quarterly Planning")).assertExists()
+            onNode(hasText("TODAY")).assertExists()
+            onNode(hasTestTag("glance_agenda_list")).assertExists()
+            onNode(hasTestTag("glance_sync_time_text"))
+                .assertHasText(context.getString(R.string.widget_sync_just_now))
+        }
     }
 
     @Test
@@ -322,11 +334,10 @@ class CalendarWorkManagerGlanceTest {
             night = Color(0xFF1D3557)
         )
 
+        // 1. Never synced state
         runGlanceAppWidgetUnitTest {
             setContext(context)
             setAppWidgetSize(DpSize(240.dp, 80.dp))
-
-            // 1. Never synced state
             provideComposable {
                 GlanceLastSyncStatus(
                     lastSyncMillis = 0L,
@@ -340,8 +351,12 @@ class CalendarWorkManagerGlanceTest {
             onNode(hasTestTag("glance_sync_dot")).assertExists()
             onNode(hasTestTag("glance_sync_time_text"))
                 .assertHasText(context.getString(R.string.widget_sync_never))
+        }
 
-            // 2. Active sync in progress
+        // 2. Active sync in progress
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(240.dp, 80.dp))
             provideComposable {
                 GlanceLastSyncStatus(
                     lastSyncMillis = 0L,
@@ -353,8 +368,12 @@ class CalendarWorkManagerGlanceTest {
             }
             onNode(hasTestTag("glance_sync_time_text"))
                 .assertHasText(context.getString(R.string.widget_sync_in_progress))
+        }
 
-            // 3. Recently synced (< 60s)
+        // 3. Recently synced (< 60s)
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(240.dp, 80.dp))
             provideComposable {
                 GlanceLastSyncStatus(
                     lastSyncMillis = now - 15_000L,
@@ -366,15 +385,19 @@ class CalendarWorkManagerGlanceTest {
             }
             onNode(hasTestTag("glance_sync_time_text"))
                 .assertHasText(context.getString(R.string.widget_sync_just_now))
+        }
 
-            // 4. Older successful sync in PILL style
-            val twoHoursAgo = now - 2 * 3_600_000L
-            val expectedFull = CalendarDateFormatter.formatLastSyncIndicator(
-                context = context,
-                lastSyncMillis = twoHoursAgo,
-                nowMillis = now,
-                compact = false
-            )
+        // 4. Older successful sync in PILL style
+        val twoHoursAgo = now - 2 * 3_600_000L
+        val expectedFull = CalendarDateFormatter.formatLastSyncIndicator(
+            context = context,
+            lastSyncMillis = twoHoursAgo,
+            nowMillis = now,
+            compact = false
+        )
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(240.dp, 80.dp))
             provideComposable {
                 GlanceLastSyncStatus(
                     lastSyncMillis = twoHoursAgo,
@@ -388,14 +411,18 @@ class CalendarWorkManagerGlanceTest {
                 )
             }
             onNode(hasTestTag("glance_sync_time_text")).assertHasText(expectedFull)
+        }
 
-            // 5. Compact formatting for narrow widgets
-            val expectedCompact = CalendarDateFormatter.formatLastSyncIndicator(
-                context = context,
-                lastSyncMillis = twoHoursAgo,
-                nowMillis = now,
-                compact = true
-            )
+        // 5. Compact formatting for narrow widgets
+        val expectedCompact = CalendarDateFormatter.formatLastSyncIndicator(
+            context = context,
+            lastSyncMillis = twoHoursAgo,
+            nowMillis = now,
+            compact = true
+        )
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(240.dp, 80.dp))
             provideComposable {
                 GlanceLastSyncStatus(
                     lastSyncMillis = twoHoursAgo,

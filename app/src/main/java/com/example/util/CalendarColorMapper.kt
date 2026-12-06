@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.database.Cursor
 import android.graphics.Color as AndroidColor
@@ -10,6 +11,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.core.graphics.toColorInt
 import com.example.data.model.EventEntity
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -62,7 +64,7 @@ data class EventUiColorScheme(
 object CalendarColorMapper {
 
     const val DEFAULT_COLOR_HEX = "#1A73E8"
-    val DEFAULT_COLOR_INT = AndroidColor.parseColor(DEFAULT_COLOR_HEX)
+    val DEFAULT_COLOR_INT = DEFAULT_COLOR_HEX.toColorInt()
 
     /**
      * Official Google Calendar 11 standard event palette colors (keys "1" through "11").
@@ -174,11 +176,11 @@ object CalendarColorMapper {
         calNameCol: Int = -1,
         contentResolver: ContentResolver? = null
     ): String {
-        val eventColor = if (eventColorCol != -1 && !cursor.isNull(eventColorCol)) cursor.getInt(eventColorCol) else null
-        val calColor = if (calColorCol != -1 && !cursor.isNull(calColorCol)) cursor.getInt(calColorCol) else null
-        val displayColor = if (displayColorCol != -1 && !cursor.isNull(displayColorCol)) cursor.getInt(displayColorCol) else null
-        val eventColorKey = if (eventColorKeyCol != -1 && !cursor.isNull(eventColorKeyCol)) cursor.getString(eventColorKeyCol) else null
-        val calName = if (calNameCol != -1 && !cursor.isNull(calNameCol)) cursor.getString(calNameCol) else null
+        val eventColor = readCursorIntOrNull(cursor, eventColorCol)
+        val calColor = readCursorIntOrNull(cursor, calColorCol)
+        val displayColor = readCursorIntOrNull(cursor, displayColorCol)
+        val eventColorKey = readCursorStringOrNull(cursor, eventColorKeyCol)
+        val calName = readCursorStringOrNull(cursor, calNameCol)
 
         return resolveEventColor(
             CalendarEventColorProperties(
@@ -190,6 +192,16 @@ object CalendarColorMapper {
             ),
             contentResolver
         )
+    }
+
+    @SuppressLint("Range")
+    private fun readCursorIntOrNull(cursor: Cursor, columnIndex: Int): Int? {
+        return if (columnIndex >= 0 && !cursor.isNull(columnIndex)) cursor.getInt(columnIndex) else null
+    }
+
+    @SuppressLint("Range")
+    private fun readCursorStringOrNull(cursor: Cursor, columnIndex: Int): String? {
+        return if (columnIndex >= 0 && !cursor.isNull(columnIndex)) cursor.getString(columnIndex) else null
     }
 
     /**
@@ -242,11 +254,11 @@ object CalendarColorMapper {
     fun parseColorHex(hex: String?, fallbackHex: String = DEFAULT_COLOR_HEX): Color {
         return try {
             val cleanHex = sanitizeHex(hex, fallbackHex)
-            Color(AndroidColor.parseColor(cleanHex))
+            Color(cleanHex.toColorInt())
         } catch (e: IllegalArgumentException) {
             AppLogger.w(AppLogger.TAG_COLOR, "Invalid hex color '$hex', using fallback '$fallbackHex'", e)
             try {
-                Color(AndroidColor.parseColor(fallbackHex))
+                Color(fallbackHex.toColorInt())
             } catch (fallbackErr: IllegalArgumentException) {
                 AppLogger.w(AppLogger.TAG_COLOR, "Invalid fallback hex '$fallbackHex'", fallbackErr)
                 Color(0xFF1A73E8)
@@ -260,7 +272,7 @@ object CalendarColorMapper {
     fun parseColorInt(hex: String?, fallbackColorInt: Int = DEFAULT_COLOR_INT): Int {
         return try {
             val cleanHex = sanitizeHex(hex, DEFAULT_COLOR_HEX)
-            AndroidColor.parseColor(cleanHex)
+            cleanHex.toColorInt()
         } catch (e: IllegalArgumentException) {
             AppLogger.w(AppLogger.TAG_COLOR, "Invalid color int hex '$hex', using fallback", e)
             fallbackColorInt

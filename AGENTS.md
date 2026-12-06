@@ -126,3 +126,12 @@ if (appWidgetIds.isNotEmpty()) {
 // Also update Jetpack Glance widgets via GlanceAppWidgetManager:
 // GlanceWidgetUpdater.updateAllGlanceWidgets(context)
 ```
+
+---
+
+## 5. Release Governance, Verification, DORA & Project Skills
+
+- **Project Release Skill**: Follow `.github/skills/android-release-ops/SKILL.md` for SemVer bumping (`scripts/bump-version.sh`), APK/AAB signature & manifest verification (`scripts/verify-release-artifacts.sh`), E2E emulator smoke logs (`e2e-emulator-smoke`), and Google Play staged rollouts.
+- **Playbooks**: Keep `docs/RELEASE.md`, `docs/TESTING.md`, and `docs/DORA.md` synchronized with `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/security.yml`, and `.github/workflows/dora-metrics.yml`.
+- **DORA Metrics**: Measure Deployment Frequency, Lead Time for Changes, Change Failure Rate, and MTTR via `scripts/dora-metrics.py`.
+

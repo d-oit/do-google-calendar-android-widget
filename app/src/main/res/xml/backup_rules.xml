@@ -4,7 +4,8 @@
    Includes non-sensitive widget appearance preferences while strictly excluding
    the local Room cache of private calendar events.
 -->
-<full-backup-content>
+<full-backup-content xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="FullBackupContent">
     <include domain="sharedpref" path="google_calendar_widget_prefs.xml" />
     <exclude domain="database" path="calendar_widget_db" />
     <exclude domain="database" path="calendar_widget_db-wal" />

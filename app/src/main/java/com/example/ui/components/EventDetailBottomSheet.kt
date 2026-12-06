@@ -4,8 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -105,8 +105,8 @@ fun EventDetailSheetContent(
     event: EventEntity,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
-    onEdit: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEdit: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colorScheme = rememberEventColorScheme(event)
@@ -575,7 +575,7 @@ fun EventDetailSheetContent(
 
 private fun openExternalEventUrl(context: Context, eventId: String, url: String) {
     try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
         context.startActivity(intent)
@@ -611,11 +611,11 @@ private fun openEventInCalendarApp(context: Context, event: EventEntity) {
             link.startsWith("http://", true) ||
             link.startsWith("content://com.android.calendar/", true))
     ) {
-        Intent(Intent.ACTION_VIEW, Uri.parse(link)).apply {
+        Intent(Intent.ACTION_VIEW, link.toUri()).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
     } else {
-        val builder = Uri.parse("content://com.android.calendar/time").buildUpon()
+        val builder = "content://com.android.calendar/time".toUri().buildUpon()
         ContentUris.appendId(builder, event.startMillis)
         Intent(Intent.ACTION_VIEW, builder.build()).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK

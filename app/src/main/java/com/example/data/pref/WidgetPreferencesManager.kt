@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
+import androidx.core.content.edit
 import com.example.R
 import com.example.util.AppLogger
 import com.example.util.RuntimeEnvironment
@@ -27,7 +28,7 @@ enum class WidgetColorTheme(
     val id: String,
     val displayName: String,
     val primaryHex: String,
-    @StringRes val labelResId: Int
+    @param:StringRes val labelResId: Int
 ) {
     DYNAMIC("dynamic", "Material You", "#1A73E8", R.string.widget_theme_material_you),
     CLASSIC_BLUE("classic_blue", "Google Blue", "#1A73E8", R.string.widget_theme_classic_blue),
@@ -37,7 +38,7 @@ enum class WidgetColorTheme(
 
     companion object {
         fun fromId(id: String): WidgetColorTheme =
-            values().firstOrNull { it.id == id } ?: DYNAMIC
+            entries.firstOrNull { it.id == id } ?: DYNAMIC
     }
 }
 
@@ -46,7 +47,7 @@ enum class WidgetDensity(
     val displayName: String,
     val titleSp: Float,
     val timeSp: Float,
-    @StringRes val labelResId: Int
+    @param:StringRes val labelResId: Int
 ) {
     COMPACT("compact", "Compact", 12f, 10f, R.string.widget_density_compact),
     REGULAR("regular", "Regular", 14f, 12f, R.string.widget_density_cozy),
@@ -54,14 +55,14 @@ enum class WidgetDensity(
 
     companion object {
         fun fromId(id: String): WidgetDensity =
-            values().firstOrNull { it.id == id } ?: REGULAR
+            entries.firstOrNull { it.id == id } ?: REGULAR
     }
 }
 
 enum class WidgetTitleLineLimit(
     val id: String,
     val maxLines: Int,
-    @StringRes val labelResId: Int
+    @param:StringRes val labelResId: Int
 ) {
     FULL("full", Int.MAX_VALUE, R.string.widget_title_lines_full),
     TWO_LINES("two_lines", 2, R.string.widget_title_lines_two),
@@ -69,13 +70,13 @@ enum class WidgetTitleLineLimit(
 
     companion object {
         fun fromId(id: String): WidgetTitleLineLimit =
-            values().firstOrNull { it.id == id } ?: FULL
+            entries.firstOrNull { it.id == id } ?: FULL
     }
 }
 
 enum class WidgetTimeDisplayMode(
     val id: String,
-    @StringRes val labelResId: Int
+    @param:StringRes val labelResId: Int
 ) {
     FULL_RANGE("full_range", R.string.widget_time_display_range),
     START_ONLY("start_only", R.string.widget_time_display_start_only),
@@ -83,7 +84,7 @@ enum class WidgetTimeDisplayMode(
 
     companion object {
         fun fromId(id: String): WidgetTimeDisplayMode =
-            values().firstOrNull { it.id == id } ?: FULL_RANGE
+            entries.firstOrNull { it.id == id } ?: FULL_RANGE
     }
 }
 
@@ -143,7 +144,7 @@ class WidgetPreferencesManager(private val context: Context) {
 
     fun setLastSuccessfulSyncMillis(timestampMillis: Long) {
         _lastSuccessfulSyncMillis.value = timestampMillis
-        prefs.edit().putLong(KEY_LAST_SUCCESSFUL_SYNC_MILLIS, timestampMillis).apply()
+        prefs.edit { putLong(KEY_LAST_SUCCESSFUL_SYNC_MILLIS, timestampMillis) }
         AppLogger.d(AppLogger.TAG_PREFS, "Recorded last successful sync timestamp=$timestampMillis")
     }
 
@@ -152,7 +153,7 @@ class WidgetPreferencesManager(private val context: Context) {
 
     fun updatePreferences(newPrefs: WidgetPreferences) {
         _preferencesFlow.value = newPrefs
-        prefs.edit().apply {
+        prefs.edit {
             putInt(KEY_OPACITY, newPrefs.opacityPercent)
             putString(KEY_COLOR_THEME, newPrefs.colorTheme.id)
             putString(KEY_DENSITY, newPrefs.density.id)
@@ -165,7 +166,6 @@ class WidgetPreferencesManager(private val context: Context) {
             putString(KEY_TITLE_LINE_LIMIT, newPrefs.titleLineLimit.id)
             putString(KEY_TIME_DISPLAY_MODE, newPrefs.timeDisplayMode.id)
             putBoolean(KEY_SHOW_CALENDAR_NAME, newPrefs.showCalendarName)
-            apply()
         }
         AppLogger.d(
             AppLogger.TAG_PREFS,
@@ -229,14 +229,13 @@ class WidgetPreferencesManager(private val context: Context) {
 
     fun setGlanceCalendarFilter(appWidgetId: Int, filter: GlanceCalendarFilter) {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        prefs.edit().apply {
+        prefs.edit {
             putBoolean("$KEY_GLANCE_CONFIGURED_PREFIX$appWidgetId", true)
             putBoolean("$KEY_GLANCE_ALL_CALS_PREFIX$appWidgetId", filter.isAllCalendarsSelected)
             putStringSet(
                 "$KEY_GLANCE_CAL_IDS_PREFIX$appWidgetId",
                 filter.selectedCalendarIds.map { it.toString() }.toSet()
             )
-            apply()
         }
         AppLogger.d(
             AppLogger.TAG_PREFS,
@@ -247,11 +246,10 @@ class WidgetPreferencesManager(private val context: Context) {
 
     fun clearGlanceWidgetConfig(appWidgetId: Int) {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        prefs.edit().apply {
+        prefs.edit {
             remove("$KEY_GLANCE_CONFIGURED_PREFIX$appWidgetId")
             remove("$KEY_GLANCE_ALL_CALS_PREFIX$appWidgetId")
             remove("$KEY_GLANCE_CAL_IDS_PREFIX$appWidgetId")
-            apply()
         }
         AppLogger.d(AppLogger.TAG_PREFS, "Cleared Glance widget config for widgetId=$appWidgetId")
     }
@@ -288,6 +286,8 @@ class WidgetPreferencesManager(private val context: Context) {
             val componentName = ComponentName(context, CalendarAgendaWidgetProvider::class.java)
             val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
             if (appWidgetIds.isNotEmpty()) {
+                // Classic RemoteViewsService invalidation required for minSdk 24–30 compatibility
+                @Suppress("DEPRECATION")
                 appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_agenda_list)
                 val updateIntent = Intent(context, CalendarAgendaWidgetProvider::class.java).apply {
                     action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
@@ -335,8 +335,18 @@ class WidgetPreferencesManager(private val context: Context) {
         private var instance: WidgetPreferencesManager? = null
 
         fun getInstance(context: Context): WidgetPreferencesManager {
-            return instance ?: synchronized(this) {
-                instance ?: WidgetPreferencesManager(context.applicationContext).also { instance = it }
+            val appContext = context.applicationContext ?: context
+            val existing = instance
+            if (existing != null && existing.context === appContext) {
+                return existing
+            }
+            return synchronized(this) {
+                val current = instance
+                if (current != null && current.context === appContext) {
+                    current
+                } else {
+                    WidgetPreferencesManager(appContext).also { instance = it }
+                }
             }
         }
     }

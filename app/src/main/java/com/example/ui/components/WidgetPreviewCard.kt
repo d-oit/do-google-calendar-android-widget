@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
@@ -61,11 +62,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.toColorInt
 import com.example.R
 import com.example.data.model.EventEntity
 import com.example.data.pref.WidgetDensity
@@ -175,7 +178,7 @@ fun WidgetPreviewCard(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PreviewWallpaperPreset.values().forEach { preset ->
+                    PreviewWallpaperPreset.entries.forEach { preset ->
                         val isSelected = selectedWallpaper == preset
                         val pillContainer by animateColorAsState(
                             targetValue = if (isSelected) {
@@ -318,10 +321,10 @@ fun WidgetPreviewCard(
                             Spacer(modifier = Modifier.width(8.dp))
 
                             val todayString = CalendarDateFormatter.formatWidgetHeaderDate(isNarrow = false)
-                            val syncStatusLabel = remember(lastSyncTime, isSyncing, context) {
-                                if (isSyncing) {
-                                    context.getString(R.string.widget_sync_in_progress)
-                                } else {
+                            val syncStatusLabel = if (isSyncing) {
+                                stringResource(R.string.widget_sync_in_progress)
+                            } else {
+                                remember(lastSyncTime, context) {
                                     CalendarDateFormatter.formatLastSyncIndicator(
                                         context = context,
                                         lastSyncMillis = lastSyncTime
@@ -392,12 +395,14 @@ fun WidgetPreviewCard(
 
                             // Refresh button (48dp touch target around 32dp pill) with sync time tooltip
                             TooltipBox(
-                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                                    TooltipAnchorPosition.Above
+                                ),
                                 tooltip = {
                                     PlainTooltip {
                                         Text(
                                             text = if (lastSyncTime > 0L) {
-                                                context.getString(
+                                                stringResource(
                                                     R.string.widget_sync_tooltip_at,
                                                     CalendarRepository.formatLastSyncIndicator(
                                                         context = context,
@@ -406,7 +411,7 @@ fun WidgetPreviewCard(
                                                     )
                                                 )
                                             } else {
-                                                context.getString(R.string.widget_sync_tooltip_never)
+                                                stringResource(R.string.widget_sync_tooltip_never)
                                             }
                                         )
                                     }
@@ -609,7 +614,7 @@ fun WidgetPreviewCard(
                                                             event.colorHex,
                                                             resolvedTheme.accentColor
                                                         ),
-                                                        backgroundColor = android.graphics.Color.parseColor("#1B2B4B"),
+                                                        backgroundColor = "#1B2B4B".toColorInt(),
                                                         isDarkSurface = true
                                                     )
                                                 )
@@ -619,7 +624,7 @@ fun WidgetPreviewCard(
                                                             event.colorHex,
                                                             resolvedTheme.accentColor
                                                         ),
-                                                        backgroundColor = android.graphics.Color.parseColor("#E7EFFC"),
+                                                        backgroundColor = "#E7EFFC".toColorInt(),
                                                         isDarkSurface = false
                                                     )
                                                 )
@@ -713,7 +718,9 @@ fun WidgetPreviewCard(
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
                                                     color = if (timingCue.isLive) accentColor else chipBgColor,
-                                                    modifier = Modifier.testTag("widget_preview_event_cue_${event.id}")
+                                                    modifier = Modifier
+                                                        .semantics(mergeDescendants = true) {}
+                                                        .testTag("widget_preview_event_cue_${event.id}")
                                                 ) {
                                                     Text(
                                                         text = timingCue.label,

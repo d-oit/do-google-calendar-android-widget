@@ -13,7 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -52,9 +52,12 @@ import com.example.widget.CalendarAgendaViewsFactory
 import com.example.widget.CalendarAgendaWidgetProvider
 import com.example.widget.CalendarGlanceWidgetContent
 import com.example.widget.WidgetThemeHelper
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -171,7 +174,10 @@ class Material3OverhaulUiTest {
         viewModel.updateWidgetPreferences(customized)
         assertEquals(customized, prefsManager.getPreferences())
 
-        val snackbarDeferred = async { viewModel.uiEvents.first() }
+        val snackbarDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000L) { viewModel.uiEvents.first() }
+        }
+        yield()
         viewModel.resetWidgetPreferencesToDefault(context.getString(R.string.msg_widget_reset_defaults))
 
         assertEquals(WidgetPreferences(), prefsManager.getPreferences())
@@ -269,7 +275,7 @@ class Material3OverhaulUiTest {
 
     @Test
     fun `widget_customizer_groups_controls_into_m3_cards_and_updates_preferences`() {
-        var latestPrefs = WidgetPreferences()
+        var latestPrefs by mutableStateOf(WidgetPreferences())
         val calendars = listOf(
             CalendarAccountInfo(
                 id = 1L,
@@ -321,29 +327,9 @@ class Material3OverhaulUiTest {
     }
 
     @Test
-    fun `glance_widget_renders_smart_empty_state_and_responsive_timing_cue`() = runGlanceAppWidgetUnitTest {
-        setContext(context)
-        setAppWidgetSize(DpSize(300.dp, 260.dp))
-
+    fun `glance_widget_renders_smart_empty_state_and_responsive_timing_cue`() {
         val prefs = WidgetPreferences()
         val theme = WidgetThemeHelper.resolveColors(context, prefs)
-
-        provideComposable {
-            CalendarGlanceWidgetContent(
-                events = emptyList(),
-                prefs = prefs,
-                theme = theme,
-                hasPermission = true,
-                syncRevision = 1,
-                lastSyncMillis = System.currentTimeMillis()
-            )
-        }
-
-        onNode(hasTestTag("glance_empty_illustration")).assertExists()
-        onNode(hasTestTag("glance_empty_text"))
-            .assertHasText(context.getString(R.string.widget_no_events))
-        onNode(hasTestTag("glance_empty_add_action")).assertExists()
-
         val now = System.currentTimeMillis()
         val liveEvent = EventEntity(
             id = "glance_live_1",
@@ -358,32 +344,63 @@ class Material3OverhaulUiTest {
             isFirstOfDay = true
         )
 
-        provideComposable {
-            CalendarGlanceWidgetContent(
-                events = listOf(liveEvent),
-                prefs = prefs,
-                theme = theme,
-                hasPermission = true,
-                syncRevision = 2,
-                lastSyncMillis = now
-            )
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(300.dp, 260.dp))
+
+            provideComposable {
+                CalendarGlanceWidgetContent(
+                    events = emptyList(),
+                    prefs = prefs,
+                    theme = theme,
+                    hasPermission = true,
+                    syncRevision = 1,
+                    lastSyncMillis = now
+                )
+            }
+
+            onNode(hasTestTag("glance_empty_illustration")).assertExists()
+            onNode(hasTestTag("glance_empty_text"))
+                .assertHasText(context.getString(R.string.widget_no_events))
+            onNode(hasTestTag("glance_empty_add_action")).assertExists()
         }
 
-        onNode(hasTestTag("glance_event_cue_glance_live_1")).assertExists()
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(300.dp, 260.dp))
+
+            provideComposable {
+                CalendarGlanceWidgetContent(
+                    events = listOf(liveEvent),
+                    prefs = prefs,
+                    theme = theme,
+                    hasPermission = true,
+                    syncRevision = 2,
+                    lastSyncMillis = now
+                )
+            }
+
+            onNode(hasTestTag("glance_event_cue_glance_live_1")).assertExists()
+        }
 
         // Narrow widget omits trailing timing cue to keep title readable
-        setAppWidgetSize(DpSize(160.dp, 260.dp))
-        provideComposable {
-            CalendarGlanceWidgetContent(
-                events = listOf(liveEvent),
-                prefs = prefs,
-                theme = theme,
-                hasPermission = true,
-                syncRevision = 3,
-                lastSyncMillis = now
-            )
+        runGlanceAppWidgetUnitTest {
+            setContext(context)
+            setAppWidgetSize(DpSize(160.dp, 260.dp))
+
+            provideComposable {
+                CalendarGlanceWidgetContent(
+                    events = listOf(liveEvent),
+                    prefs = prefs,
+                    theme = theme,
+                    hasPermission = true,
+                    syncRevision = 3,
+                    lastSyncMillis = now
+                )
+            }
+
+            onNode(hasTestTag("glance_event_cue_glance_live_1")).assertDoesNotExist()
         }
-        onNode(hasTestTag("glance_event_cue_glance_live_1")).assertDoesNotExist()
     }
 
     @Test
@@ -485,7 +502,8 @@ class Material3OverhaulUiTest {
             R.string.widget_badge_now
         )
 
-        val locales = listOf(Locale.ENGLISH, Locale.GERMAN, Locale("es"), Locale.FRENCH)
+        val spanishLocale = Locale.forLanguageTag("es")
+        val locales = listOf(Locale.ENGLISH, Locale.GERMAN, spanishLocale, Locale.FRENCH)
         val enValues = mutableMapOf<Int, String>()
 
         locales.forEach { locale ->
@@ -505,7 +523,7 @@ class Material3OverhaulUiTest {
         }
 
         // Verify non-English translations differ from English for multi-word copy
-        listOf(Locale.GERMAN, Locale("es"), Locale.FRENCH).forEach { locale ->
+        listOf(Locale.GERMAN, spanishLocale, Locale.FRENCH).forEach { locale ->
             val config = Configuration(context.resources.configuration).apply {
                 setLocale(locale)
             }

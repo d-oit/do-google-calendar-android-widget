@@ -8,8 +8,8 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -225,13 +225,13 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
 
             val storedLink = verifiedEvent.htmlLink?.trim()
             if (isVerifiedSafeEventUri(storedLink)) {
-                return Intent(Intent.ACTION_VIEW, Uri.parse(storedLink)).apply {
+                return Intent(Intent.ACTION_VIEW, storedLink!!.toUri()).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
             }
 
             if (verifiedEvent.startMillis > 0L) {
-                val builder = Uri.parse("content://com.android.calendar/time").buildUpon()
+                val builder = "content://com.android.calendar/time".toUri().buildUpon()
                 ContentUris.appendId(builder, verifiedEvent.startMillis)
                 return Intent(Intent.ACTION_VIEW).apply {
                     data = builder.build()
@@ -244,7 +244,7 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
 
         internal fun isVerifiedSafeEventUri(rawUri: String?): Boolean {
             if (rawUri.isNullOrBlank()) return false
-            val parsed = runCatching { Uri.parse(rawUri) }.getOrNull() ?: return false
+            val parsed = runCatching { rawUri.toUri() }.getOrNull() ?: return false
             val scheme = parsed.scheme?.lowercase() ?: return false
             val host = parsed.host?.lowercase() ?: return false
             return when (scheme) {
@@ -408,8 +408,10 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
             // Bind RemoteViews collection service
             val serviceIntent = Intent(context, CalendarAgendaWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                data = Uri.parse("content://com.example.widget/agenda/$appWidgetId")
+                data = "content://com.example.widget/agenda/$appWidgetId".toUri()
             }
+            // Classic RemoteViewsService adapter binding required for minSdk 24–30 compatibility
+            @Suppress("DEPRECATION")
             views.setRemoteAdapter(R.id.widget_agenda_list, serviceIntent)
             views.setEmptyView(R.id.widget_agenda_list, R.id.widget_empty_view)
 
@@ -472,6 +474,8 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
             // Push widget layout update first, then notify list view data when requested
             appWidgetManager.updateAppWidget(appWidgetId, views)
             if (notifyDataChanged) {
+                // Classic RemoteViewsService invalidation required for minSdk 24–30 compatibility
+                @Suppress("DEPRECATION")
                 appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_agenda_list)
             }
         }

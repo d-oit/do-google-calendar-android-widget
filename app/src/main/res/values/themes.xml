@@ -2,7 +2,4 @@
 <resources>
 
     <style name="Theme.AgendaWidget" parent="android:Theme.DeviceDefault.NoActionBar" />
-
-    <!-- Retained for backwards compatibility with legacy references -->
-    <style name="Theme.MyApplication" parent="Theme.AgendaWidget" />
 </resources>
