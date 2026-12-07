@@ -148,4 +148,28 @@ class ReleaseVersionTest {
         assertTrue(skill.contains("scripts/verify-release-artifacts.sh"))
         assertTrue(skill.contains("scripts/dora-metrics.py"))
     }
+
+    @Test
+    fun `e2e script and play release readiness checks are configured`() {
+        val e2eScript = resolveRepoFile("scripts/e2e-verify-ui.py").readText()
+        assertTrue(e2eScript.contains("uiautomator"))
+        assertTrue(e2eScript.contains("about_version_value"))
+
+        val releaseWorkflow = resolveRepoFile(".github/workflows/release.yml").readText()
+        assertTrue(releaseWorkflow.contains("scripts/e2e-verify-ui.py"))
+
+        val manifest = resolveRepoFile("app/src/main/AndroidManifest.xml").readText()
+        assertTrue(!manifest.contains("android.permission.READ_EXTERNAL_STORAGE"))
+        assertTrue(!manifest.contains("android.permission.READ_MEDIA_IMAGES"))
+        assertTrue(!manifest.contains("android.permission.READ_MEDIA_VIDEO"))
+
+        val buildGradle = resolveRepoFile("app/build.gradle.kts").readText()
+        assertTrue(buildGradle.contains("isMinifyEnabled = true"))
+        assertTrue(buildGradle.contains("isShrinkResources = true"))
+
+        val stringsXml = resolveRepoFile("app/src/main/res/values/strings.xml").readText()
+        val appNameMatch = Regex("""<string name="app_name">([^<]+)</string>""").find(stringsXml)
+        val appName = appNameMatch?.groupValues?.get(1)?.trim().orEmpty()
+        assertTrue("app_name '$appName' must be non-empty and <= 30 chars for Play Policy", appName.isNotEmpty() && appName.length <= 30)
+    }
 }

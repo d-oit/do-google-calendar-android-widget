@@ -40,6 +40,7 @@ REQUIRED_FILES=(
     "app/src/main/res/values-de/strings.xml"
     "version.properties"
     "scripts/bump-version.sh"
+    "scripts/e2e-verify-ui.py"
     "scripts/verify-release-artifacts.sh"
     "scripts/dora-metrics.py"
     "README.md"
@@ -132,7 +133,12 @@ if [ -n "$RAW_LOG_MATCHES" ]; then
     echo "$RAW_LOG_MATCHES"
     exit 1
 fi
-echo -e "${GREEN}✓ Static safety, zero-mockup, i18n, and logging checks passed.${NC}"
+
+if grep -qE "READ_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO" app/src/main/AndroidManifest.xml; then
+    echo -e "${RED}ERROR: Prohibited broad storage/media permissions declared in AndroidManifest.xml${NC}"
+    exit 1
+fi
+echo -e "${GREEN}✓ Static safety, Play policy, zero-mockup, i18n, and logging checks passed.${NC}"
 
 if [ "$STATIC_ONLY" = true ]; then
     echo -e "\n${GREEN}✓ Static-only verification completed successfully.${NC}"

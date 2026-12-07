@@ -84,7 +84,7 @@ Every pull request targeting `main` runs `.github/workflows/ci.yml`:
 | JaCoCo Coverage Report | Push & PR | Markdown coverage table in Job Summary + downloadable HTML/XML artifact (14d) |
 | Android Lint Debug | Push & PR | Fails on lint errors + downloadable HTML/XML report artifact (14d) |
 | Debug APK Verify & Logs | Push & PR | Runs `scripts/verify-release-artifacts.sh` (`apksigner`, `aapt2`, SHA-256) + uploads `ci-logs/` (14d) |
-| E2E Emulator Smoke & Logcat | Release (`v*.*.*` / dispatch) | Installs built APK on API 34 KVM emulator, launches `MainActivity`, triggers widgets, runs Monkey smoke, asserts zero crashes/ANRs, uploads `logcat` & UI dump (30d) |
+| E2E Emulator Smoke & Logcat | Release (`v*.*.*` / dispatch) | Installs built APK on API 34 KVM emulator, runs deterministic `scripts/e2e-verify-ui.py` UIAutomator assertions (tabs, widget preview, About version parity), triggers widget receivers, runs seeded Monkey smoke, asserts zero crashes/ANRs, uploads `logcat` & UI XML snapshots (30d) |
 | Dependency Vulnerability Review | PR only | Fails on high/critical CVEs and posts summary comment on failure |
 
 ---

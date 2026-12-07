@@ -7,26 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- **Release & Test Governance Hardening**: Expanded `WidgetDeleteRefreshTest` (OEM core-projection fallback filtering, failed-provider-delete consistency, selection-delete fallback, concurrent sync/delete serialization, and Glance `ACTION_PROVIDER_CHANGED` immediate sync) and `ReleaseVersionTest` (CI/security/release workflow and Dependabot invariants).
-- **CI Release Verification**: Added non-empty Release APK/AAB and R8 `mapping.txt` artifact assertions in `.github/workflows/release.yml` and `scripts/bump-version.sh --dry-run` validation in CI & release workflows.
-
-### Changed
-- **Dependency & CI Maintenance (PRs #2, #4, #5, #6, #10)**:
-  - Updated AndroidX libraries in `gradle/libs.versions.toml` (Compose BOM `2026.11.01`, Room `2.8.5`, Navigation Compose `2.10.2`, WorkManager `2.12.0`, DataStore `1.3.0`, CameraX `1.7.0`), Play Services Location `21.4.0`, Kotlin Coroutines `1.11.0`, and OkHttp `5.5.1`.
-  - Upgraded GitHub Actions across `ci.yml`, `release.yml`, and `security.yml` (`actions/checkout@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`, `dorny/test-reporter@v3`, `actions/upload-artifact@v7`, `actions/dependency-review-action@v5`, `actions/attest-build-provenance@v4`, `github/codeql-action/*@v4`).
-  - Added `coroutines` and `okhttp` package groups to `.github/dependabot.yml` to prevent split-version PRs.
-- **Documentation & QA Checklists**: Aligned `README.md` (`minSdk 24`), `docs/TESTING.md`, `.github/ISSUE_TEMPLATE/qa_test_plan.yml`, and `CHANGELOG.md` compare links (`d-oit/do-google-calendar-android-widget`).
-
-### Fixed
-- **Deleted Calendar Entries Persisting After Refresh (Issue #8)**:
-  - Added 3-tier projection fallback (`full` -> `safeStatus` -> `core`) plus `CalendarContract.Events` inactive-ID (`DELETED != 0` / `STATUS_CANCELED`) cross-checking in `CalendarProviderDataSource` so soft-deleted or canceled events never reappear when OEM providers reject extended columns.
-  - Serialized `syncEvents`, `addEvent`, `updateEvent`, and `deleteEvent` in `CalendarRepository` with a `Mutex` so concurrent background syncs cannot resurrect freshly deleted events.
-  - Hardened `CalendarEventWriter.deleteEvent` with selection-based delete fallback and provider-state verification so failed deletes surface an error instead of masking stale Room rows until next refresh, and added `EventDao.deleteEventsByParentIdOrPrefix`.
-  - Updated `CalendarSyncScheduler.enqueueImmediateSync` to `ExistingWorkPolicy.REPLACE` so rapid external `ACTION_PROVIDER_CHANGED` deletions are never dropped.
-  - Removed unused dead code `EventDetailDialog.kt`.
-
-## [0.2.0] - 2026-11-27
+## [0.2.0] - 2026-12-07
 
 Minor feature, internationalization, hardening, and release-engineering release of **d.o.it Agenda Widget** (versionCode `2`).
 
@@ -38,14 +19,24 @@ Minor feature, internationalization, hardening, and release-engineering release 
 - **Android & Git Release Management**:
   - Upgraded `version.properties` and Gradle configuration with optional `VERSION_PRERELEASE` support, strict monotonic `VERSION_CODE` validation, and SemVer 2.0.0 Section 11 pre-release comparison in `AppUpdateChecker`.
   - Upgraded `scripts/bump-version.sh` to support `major`, `minor`, `patch`, `prerelease`, and `promote` flows, automatic `CHANGELOG.md` promotion with compare-link synchronization, and optional trunk/hotfix `--commit` and annotated `--tag` creation.
-  - Hardened `.github/workflows/release.yml` to enforce trunk (`main` / `hotfix/*`) ancestry and `CHANGELOG.md` parity, generate SLSA/GitHub Artifact Build Provenance Attestations (`actions/attest-build-provenance`) alongside SHA-256 checksums, and publish **Draft GitHub Releases** by default for maintainer review.
-  - Added repository governance files (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `PRIVACY.md`, `LICENSE` Apache-2.0, `.github/CODEOWNERS`, and `.github/workflows/security.yml`).
+  - Hardened `.github/workflows/release.yml` to enforce trunk (`main` / `hotfix/*`) ancestry and `CHANGELOG.md` parity, verify non-empty Release APK/AAB and R8 `mapping.txt` artifacts, generate SLSA/GitHub Artifact Build Provenance Attestations (`actions/attest-build-provenance@v4`) alongside SHA-256 checksums, run deterministic UIAutomator E2E checks (`scripts/e2e-verify-ui.py`) on an API 34 emulator, and publish **Draft GitHub Releases** by default for maintainer review.
+  - Added `scripts/dora-metrics.py`, `.github/workflows/dora-metrics.yml`, and `docs/DORA.md` for automated DORA delivery telemetry, plus repository governance files (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `PRIVACY.md`, `LICENSE` Apache-2.0, `.github/CODEOWNERS`, and `.github/workflows/security.yml`).
+- **Release & Test Governance Hardening**: Expanded `WidgetDeleteRefreshTest` (OEM core-projection fallback filtering, failed-provider-delete consistency, selection-delete fallback, concurrent sync/delete serialization, and Glance `ACTION_PROVIDER_CHANGED` immediate sync) and `ReleaseVersionTest` (CI/security/release/DORA workflow and Play Policy invariants).
 
 ### Changed
 - **Release Build Hardening**: Enabled R8 code minification (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) with tailored ProGuard keep rules and CI `mapping.txt` archival.
 - **Data Layer Modularization & Performance**: Split `CalendarRepository` into `CalendarProviderDataSource` and `CalendarEventWriter`, offloaded agenda filtering to `Dispatchers.Default`, debounced widget invalidation broadcasts (150ms), and gated legacy seed cleanup to once per process.
+- **Dependency & CI Maintenance (PRs #2, #4, #5, #6, #10)**:
+  - Updated AndroidX libraries in `gradle/libs.versions.toml` (Compose BOM `2026.11.01`, Room `2.8.5`, Navigation Compose `2.10.2`, WorkManager `2.12.0`, DataStore `1.3.0`, CameraX `1.7.0`), Play Services Location `21.4.0`, Kotlin Coroutines `1.11.0`, and OkHttp `5.5.1`.
+  - Upgraded GitHub Actions across `ci.yml`, `release.yml`, and `security.yml` (`actions/checkout@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`, `dorny/test-reporter@v3`, `actions/upload-artifact@v7`, `actions/dependency-review-action@v5`, `actions/attest-build-provenance@v4`, `github/codeql-action/*@v4`), and added `coroutines`/`okhttp` groups in `.github/dependabot.yml`.
+- **Code Quality & Resource Hygiene**: Eliminated all Kotlin compiler warnings (debug, release, unit test) and actionable Android Lint warnings (migrated Compose test rules to `junit4.v2`, `UseKtx` extensions, `ModifierParameter` ordering, pruned unused strings/drawables/duplicate raster launcher assets, and exposed Compose `testTagsAsResourceId` for UIAutomator).
 
 ### Fixed
+- **Deleted Calendar Entries Persisting After Refresh (Issue #8)**:
+  - Added 3-tier projection fallback (`full` -> `safeStatus` -> `core`) plus `CalendarContract.Events` inactive-ID (`DELETED != 0` / `STATUS_CANCELED`) cross-checking in `CalendarProviderDataSource` so soft-deleted or canceled events never reappear when OEM providers reject extended columns.
+  - Serialized `syncEvents`, `addEvent`, `updateEvent`, and `deleteEvent` in `CalendarRepository` with a `Mutex` so concurrent background syncs cannot resurrect freshly deleted events.
+  - Hardened `CalendarEventWriter.deleteEvent` with selection-based delete fallback and provider-state verification so failed deletes surface an error instead of masking stale Room rows until next refresh, and added `EventDao.deleteEventsByParentIdOrPrefix`.
+  - Updated `CalendarSyncScheduler.enqueueImmediateSync` to `ExistingWorkPolicy.REPLACE` so rapid external `ACTION_PROVIDER_CHANGED` deletions are never dropped, and removed unused `EventDetailDialog.kt`.
 - **Midnight Date Rollover & Tablet Scroll**: Added reactive day-boundary refresh on `ACTION_DATE_CHANGED`/`TIME_CHANGED`/`TIMEZONE_CHANGED` and moved `WidgetCustomizerControls` into the scrollable left pane on expanded tablet screens.
 - **Security & Privacy**: Hardened exported widget click broadcast handling against untrusted link redirection by verifying event IDs against Room cache, excluded `calendar_widget_db` from Android Auto Backup & Device Transfer, redacted account emails by default in diagnostic reports, flagged copied reports as sensitive on Android 13+, and eliminated workflow expression interpolation in `release.yml`.
 

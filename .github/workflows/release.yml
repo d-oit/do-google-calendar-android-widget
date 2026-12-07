@@ -366,6 +366,11 @@ jobs:
     timeout-minutes: 35
 
     steps:
+      - name: Checkout E2E verification scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+
       - name: Download built release artifacts
         uses: actions/download-artifact@v5
         with:
@@ -378,8 +383,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run E2E APK Install, Activity/Widget Smoke & Logcat Verification
+      - name: Run E2E APK Install, UIAutomator Flows, Widget Broadcasts & Logcat Verification
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          EXPECTED_VERSION: ${{ needs.verify-and-test.outputs.version }}
         with:
           api-level: 34
           target: google_apis
@@ -414,16 +421,25 @@ jobs:
               exit 1
             fi
 
+            echo "Running deterministic UIAutomator E2E checks (tabs, widget preview, About version parity)..."
+            python3 scripts/e2e-verify-ui.py \
+              --app-id "${APP_ID}" \
+              --expected-version "${EXPECTED_VERSION}" \
+              --log-dir ci-logs
+
             echo "Exercising Widget Broadcast Receivers..."
             adb shell am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n "${APP_ID}/com.example.widget.CalendarAgendaWidgetProvider"
             adb shell am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n "${APP_ID}/com.example.widget.CalendarGlanceWidgetReceiver"
 
             echo "Running deterministic UI Monkey smoke check..."
-            adb shell monkey -p "${APP_ID}" --pct-syskeys 0 -v 25 2>&1 | tee ci-logs/e2e-monkey.log
+            adb shell monkey -p "${APP_ID}" --pct-syskeys 0 -s 42 -v 25 2>&1 | tee ci-logs/e2e-monkey.log
 
-            echo "Capturing UI hierarchy dump..."
-            adb shell uiautomator dump /sdcard/e2e-ui-dump.xml || true
-            adb pull /sdcard/e2e-ui-dump.xml ci-logs/e2e-ui-dump.xml || true
+            POST_PID=$(adb shell pidof "${APP_ID}" || true)
+            if [ -z "$POST_PID" ]; then
+              echo "::error::App process exited unexpectedly during Monkey smoke pass!"
+              adb logcat -d -v threadtime > ci-logs/logcat-full.txt || true
+              exit 1
+            fi
 
             echo "Checking crash buffer & ANR traces..."
             adb logcat -b crash -d > ci-logs/logcat-crash.txt || true
@@ -432,7 +448,7 @@ jobs:
               cat ci-logs/logcat-crash.txt
               exit 1
             fi
-            echo "E2E emulator smoke verification passed with zero crashes or ANRs."
+            echo "E2E emulator UIAutomator & smoke verification passed with zero crashes or ANRs."
 
       - name: Capture full device logcat & AVD diagnostics
         if: always()
