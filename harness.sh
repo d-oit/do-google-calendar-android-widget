@@ -138,6 +138,23 @@ if grep -qE "READ_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO" app/src/m
     echo -e "${RED}ERROR: Prohibited broad storage/media permissions declared in AndroidManifest.xml${NC}"
     exit 1
 fi
+
+for local_apk in ".build-outputs/app-debug.apk" "app/build/outputs/apk/debug/app-debug.apk"; do
+    if [ -f "$local_apk" ] && command -v python3 >/dev/null 2>&1; then
+        python3 - "$local_apk" <<'PY'
+import sys, zipfile
+apk = sys.argv[1]
+required = [b"Lcom/example/CalendarApp;", b"Lcom/example/MainActivity;"]
+with zipfile.ZipFile(apk, "r") as zf:
+    dexes = [n for n in zf.namelist() if n.startswith("classes") and n.endswith(".dex")]
+    present = {r: any(r in zf.read(d) for d in dexes) for r in required}
+missing = [r.decode() for r, ok in present.items() if not ok]
+if missing:
+    print(f"ERROR: {apk} is missing required DEX class(es): {', '.join(missing)}. Run 'gradle :app:dexBuilderDebug --rerun-tasks' before compile_applet.", file=sys.stderr)
+    sys.exit(1)
+PY
+    fi
+done
 echo -e "${GREEN}✓ Static safety, Play policy, zero-mockup, i18n, and logging checks passed.${NC}"
 
 if [ "$STATIC_ONLY" = true ]; then

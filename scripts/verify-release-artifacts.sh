@@ -124,6 +124,49 @@ while IFS= read -r apk; do
     else
         log_report "WARN: aapt2 unavailable; skipped APK manifest badging parity check."
     fi
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$apk" "$REPORT_FILE" <<'PY'
+import sys
+import zipfile
+
+apk_path, report_path = sys.argv[1], sys.argv[2]
+required_descriptors = [
+    b"Lcom/example/CalendarApp;",
+    b"Lcom/example/MainActivity;",
+    b"Lcom/example/widget/CalendarAgendaWidgetProvider;",
+    b"Lcom/example/widget/CalendarGlanceWidgetReceiver;",
+]
+
+with zipfile.ZipFile(apk_path, "r") as zf:
+    dex_names = sorted(name for name in zf.namelist() if name.startswith("classes") and name.endswith(".dex"))
+    if not dex_names:
+        print(f"ERROR: APK '{apk_path}' contains no classes*.dex files.", file=sys.stderr)
+        sys.exit(1)
+
+    found = {desc: [] for desc in required_descriptors}
+    for dex_name in dex_names:
+        dex_bytes = zf.read(dex_name)
+        for desc in required_descriptors:
+            if desc in dex_bytes:
+                found[desc].append(dex_name)
+
+missing = [desc.decode("utf-8") for desc, hits in found.items() if not hits]
+summary = f"DEX entrypoint check ({len(dex_names)} dex file(s)): missing={missing if missing else 'none'}"
+print(summary)
+with open(report_path, "a", encoding="utf-8") as rf:
+    rf.write(summary + "\n")
+
+if missing:
+    print(
+        f"ERROR: APK '{apk_path}' is missing required DEX entrypoint class(es): {', '.join(missing)}. "
+        "Re-run dexing cleanly (e.g. gradle :app:dexBuilderDebug --rerun-tasks).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
+    else
+        log_report "WARN: python3 unavailable; skipped APK DEX entrypoint verification."
+    fi
     log_report ""
 done < <(find "$ARTIFACT_DIR" -maxdepth 1 -name '*.apk' | sort)
 

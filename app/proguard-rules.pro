@@ -4,6 +4,11 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
+# Android manifest entrypoints (explicitly preserved alongside AAPT2 rules)
+-keep class com.example.CalendarApp { *; }
+-keep class com.example.MainActivity { *; }
+-keep class com.example.widget.GlanceWidgetConfigureActivity { *; }
+
 # Jetpack Glance ActionCallback implementations are instantiated reflectively by Glance
 -keep class * implements androidx.glance.appwidget.action.ActionCallback {
     public <init>();

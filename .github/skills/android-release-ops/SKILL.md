@@ -30,10 +30,11 @@ Follow this checklist whenever cutting a release, modifying CI/CD workflows, bum
 - Never add `androidTest/` Espresso suites; keep local/JVM tests in `app/src/test` using Robolectric, while `.github/workflows/release.yml` runs the `e2e-emulator-smoke` job (`adb install`, `am start`, widget broadcasts, Monkey smoke, `logcat` crash checks) on GitHub Actions KVM runners.
 
 ## 3. Artifact Signing, Verification & Logs
-- Verify built APK/AAB binaries, manifest badging parity, R8 `mapping.txt`, and SHA-256 digests:
+- Verify built APK/AAB binaries, manifest badging parity, DEX entrypoint classes (`CalendarApp`, `MainActivity`, widget receivers), R8 `mapping.txt`, and SHA-256 digests:
   ```bash
   bash scripts/verify-release-artifacts.sh --dir release-artifacts --mode signed-release --require-tools
   ```
+- If a local APK fails DEX entrypoint verification (typically caused by a stale `dexBuilderDebug` cache after an interrupted daemon), run `gradle --stop && gradle :app:dexBuilderDebug --rerun-tasks` before rebuilding.
 - Inspect workflow logs and artifacts (`ci-logs/`, `logcat-full.txt`, `logcat-crash.txt`, `verification-report.txt`) on every release run.
 - Verify SLSA/OIDC provenance on downloaded GitHub Release assets:
   ```bash

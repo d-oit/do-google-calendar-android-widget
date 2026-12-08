@@ -155,6 +155,14 @@ class ReleaseVersionTest {
         assertTrue(e2eScript.contains("uiautomator"))
         assertTrue(e2eScript.contains("about_version_value"))
 
+        val verifyScript = resolveRepoFile("scripts/verify-release-artifacts.sh").readText()
+        assertTrue(verifyScript.contains("Lcom/example/CalendarApp;"))
+        assertTrue(verifyScript.contains("Lcom/example/MainActivity;"))
+
+        val proguard = resolveRepoFile("app/proguard-rules.pro").readText()
+        assertTrue(proguard.contains("com.example.CalendarApp"))
+        assertTrue(proguard.contains("com.example.MainActivity"))
+
         val releaseWorkflow = resolveRepoFile(".github/workflows/release.yml").readText()
         assertTrue(releaseWorkflow.contains("scripts/e2e-verify-ui.py"))
 

@@ -87,9 +87,12 @@ com.example
 
 1. **Automated Verification Harness (`harness.sh`)**:
    - Before completing tasks, always run `bash harness.sh` to execute the full test suite and compilation verification.
-2. **Standard Compilation**:
+2. **Standard Compilation & Daemon Recovery**:
    - Use the `compile_applet` tool to verify Android builds.
    - Keep build times fast; do NOT perform clean builds unless necessary.
+   - Never run `run_command` and `compile_applet` concurrently.
+   - After any timed-out or interrupted Gradle command, immediately run `gradle --stop` before invoking the next Gradle build or `compile_applet`.
+   - If an APK throws `ClassNotFoundException` at launch for a class present in `compileDebugKotlin/classes`, run `gradle :app:dexBuilderDebug --rerun-tasks` before `compile_applet` and verify `.build-outputs/app-debug.apk` DEX entrypoints (`bash harness.sh --static-only`).
 3. **Robolectric JVM Tests**:
    - Execute via `gradle :app:testDebugUnitTest`.
    - Never write instrumented tests requiring `androidTest` or an emulator.
