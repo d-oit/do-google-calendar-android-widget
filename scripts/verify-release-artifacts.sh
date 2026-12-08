@@ -64,15 +64,20 @@ SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 APKSIGNER=""
 AAPT2=""
 if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
-    LATEST_BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
-    if [ -n "$LATEST_BUILD_TOOLS" ]; then
-        [ -x "$LATEST_BUILD_TOOLS/apksigner" ] && APKSIGNER="$LATEST_BUILD_TOOLS/apksigner"
-        [ -x "$LATEST_BUILD_TOOLS/aapt2" ] && AAPT2="$LATEST_BUILD_TOOLS/aapt2"
-    fi
+    while IFS= read -r tools_dir; do
+        if [ -d "$tools_dir" ] && [ -x "$tools_dir/apksigner" ] && [ -x "$tools_dir/aapt2" ]; then
+            APKSIGNER="$tools_dir/apksigner"
+            AAPT2="$tools_dir/aapt2"
+            break
+        fi
+    done < <(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -Vr || true)
 fi
 
 if [ "$REQUIRE_TOOLS" = true ] && { [ -z "$APKSIGNER" ] || [ -z "$AAPT2" ]; }; then
     echo "ERROR: apksigner or aapt2 not found under ANDROID_HOME/ANDROID_SDK_ROOT ($SDK_ROOT)." >&2
+    if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
+        ls -la "$SDK_ROOT/build-tools" >&2 || true
+    fi
     exit 1
 fi
 
@@ -107,7 +112,16 @@ while IFS= read -r apk; do
 
     if [ -n "$AAPT2" ]; then
         BADGING=$("$AAPT2" dump badging "$apk")
-        PKG_LINE=$(echo "$BADGING" | head -n 1)
+        PKG_LINE=""
+        while IFS= read -r line; do
+            if [[ "$line" == package:* ]]; then
+                PKG_LINE="$line"
+                break
+            fi
+        done <<< "$BADGING"
+        if [ -z "$PKG_LINE" ]; then
+            PKG_LINE="${BADGING%%$'\n'*}"
+        fi
         log_report "aapt2 badging: $PKG_LINE"
         if ! echo "$PKG_LINE" | grep -q "name='${EXPECTED_APP_ID}'"; then
             echo "ERROR: APK package name does not match '${EXPECTED_APP_ID}' in $apk" >&2

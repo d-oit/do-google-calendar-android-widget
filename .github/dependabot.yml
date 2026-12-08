@@ -24,6 +24,13 @@ updates:
       okhttp:
         patterns:
           - "com.squareup.okhttp3:*"
+    ignore:
+      # AGP 9.2+ / 9.5.x requires Gradle >= 9.6.0, whereas the AI Studio builder invokes system Gradle 9.3.1
+      - dependency-name: "com.android.application"
+        versions: [">= 9.2.0"]
+      # Compose BOM 2026.08.00+ pulls AndroidX libraries compiled against android-37 (project targets compileSdk 36.1)
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: [">= 2026.08.00"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

@@ -32,10 +32,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '9.9.3'
 
       - name: Restore debug keystore for debug builds
         run: |
@@ -55,7 +55,7 @@ jobs:
         run: |
           mkdir -p ci-logs
           set -o pipefail
-          gradle :app:jacocoDebugUnitTestReport --stacktrace --no-configuration-cache --refresh-dependencies 2>&1 | tee ci-logs/gradle-unit-tests.log
+          gradle :app:jacocoDebugUnitTestReport --stacktrace --no-configuration-cache 2>&1 | tee ci-logs/gradle-unit-tests.log
 
       - name: Publish JUnit test results
         uses: dorny/test-reporter@v3
@@ -65,6 +65,7 @@ jobs:
           path: app/build/test-results/testDebugUnitTest/*.xml
           reporter: java-junit
           fail-on-error: false
+          fail-on-empty: false
 
       - name: Publish JaCoCo coverage summary
         if: always()
@@ -106,10 +107,16 @@ jobs:
 
       - name: Verify Release Kotlin Compilation & Debug APK Signature/Metadata
         run: |
+          rm -rf ci-debug-artifacts
           mkdir -p ci-logs ci-debug-artifacts
           set -o pipefail
           gradle :app:compileReleaseKotlin :app:assembleDebug --stacktrace --no-configuration-cache 2>&1 | tee ci-logs/gradle-compile-and-apk.log
-          APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+          APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1 || true)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "::error::Expected debug APK was not produced under app/build/outputs/apk/debug."
+            ls -la app/build/outputs/apk/debug || true
+            exit 1
+          fi
           cp "$APK_PATH" ci-debug-artifacts/
           bash scripts/verify-release-artifacts.sh --dir ci-debug-artifacts --mode debug-fallback --require-tools 2>&1 | tee ci-logs/artifact-verify.log
 

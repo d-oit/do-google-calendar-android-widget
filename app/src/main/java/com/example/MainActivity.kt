@@ -258,7 +258,11 @@ fun CalendarMainScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             if (receiverRegistered) {
-                runCatching { context.unregisterReceiver(dateChangeReceiver) }
+                try {
+                    context.unregisterReceiver(dateChangeReceiver)
+                } catch (e: IllegalArgumentException) {
+                    AppLogger.w(AppLogger.TAG_UI, "Date rollover receiver already unregistered", e)
+                }
             }
         }
     }
@@ -928,8 +932,10 @@ private fun openAppPermissionSettings(context: Context) {
         context.startActivity(intent)
     } catch (e: Exception) {
         AppLogger.w(AppLogger.TAG_UI, "Failed opening app settings directly, opening system settings", e)
-        runCatching {
+        try {
             context.startActivity(Intent(Settings.ACTION_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+        } catch (fallbackError: Exception) {
+            AppLogger.w(AppLogger.TAG_UI, "Failed opening system settings fallback", fallbackError)
         }
     }
 }
