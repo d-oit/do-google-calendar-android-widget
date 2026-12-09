@@ -14,7 +14,7 @@ VERSION_MINOR=2
 VERSION_PATCH=0
 VERSION_PRERELEASE=
 VERSION_CODE=2
-GITHUB_REPOSITORY=
+GITHUB_REPOSITORY=d-oit/do-google-calendar-android-widget
 ```
 
 - **Pre-1.0 (`0.x.y`)**: Feature iteration and stabilization (`0.1.0`, `0.2.0`, `0.2.1`).
@@ -24,7 +24,7 @@ GITHUB_REPOSITORY=
   - `PATCH`: Backwards-compatible bug fixes and reliability patches.
 - **`VERSION_PRERELEASE`**: Optional SemVer pre-release suffix (e.g., `rc.1`, `beta.2`). Leave empty for stable releases.
 - **`VERSION_CODE`**: Strictly monotonically increasing positive integer (`1`, `2`, `3`, ...) required by Android and Google Play for every uploaded build—including pre-releases and hotfixes.
-- **`GITHUB_REPOSITORY`**: Optional `owner/repo` slug embedded into `BuildConfig.GITHUB_REPOSITORY` for the user-initiated HTTPS **Check for Updates** button in the in-app About sheet. Leave blank locally if desired; GitHub Actions release builds automatically inject `${{ github.repository }}`.
+- **`GITHUB_REPOSITORY`**: `owner/repo` slug (`d-oit/do-google-calendar-android-widget`) embedded into `BuildConfig.GITHUB_REPOSITORY` for the user-initiated HTTPS **Check for Updates** button in the in-app About sheet. GitHub Actions release builds also fall back to `${{ github.repository }}` if left blank.
 - **Git Tag Format**: Annotated tags `v<MAJOR>.<MINOR>.<PATCH>` (or pre-release `v<MAJOR>.<MINOR>.<PATCH>-rc.1`).
 
 The Release workflow enforces strict parity across the Git tag, `version.properties`, and `CHANGELOG.md`, and verifies that tag pushes come from `main` or a `hotfix/*` branch. Release builds enable R8 code minification (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`), and signed releases archive `agenda-widget-<version>-mapping.txt` for crash deobfuscation.
@@ -129,7 +129,7 @@ Before clicking **Publish release** on the generated Draft Release:
 2. Verify all expected artifacts (`*.apk`, `*.aab`, `*-mapping.txt`, `verification-report.txt`, `checksums-sha256.txt`) are attached.
 3. Confirm the **Build Provenance Attestation** link succeeded in the workflow summary.
 4. Complete the **Release QA Test Plan** issue (`.github/ISSUE_TEMPLATE/qa_test_plan.yml`) with zero P0/P1 blockers.
-5. Click **Publish release** in GitHub Releases (only published non-draft releases are served by `/releases/latest` to the in-app update checker).
+5. Click **Publish release** in GitHub Releases (published releases are preferred by the in-app update checker via `/releases/latest` and `/releases`, with automatic fallback to SemVer Git tags via `/tags`).
 
 ---
 

@@ -31,6 +31,9 @@ updates:
       # Compose BOM 2026.08.00+ pulls AndroidX libraries compiled against android-37 (project targets compileSdk 36.1)
       - dependency-name: "androidx.compose:compose-bom"
         versions: [">= 2026.08.00"]
+      # CodeQL Java/Kotlin extractor fails on Kotlin 2.3+/2.5.x; keep aligned with AGP 9.1.1 built-in Kotlin
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        versions: [">= 2.3.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

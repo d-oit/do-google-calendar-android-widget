@@ -223,7 +223,8 @@ internal class CalendarProviderDataSource(
                     }
 
                     val eventIdStr = eventIdLong?.toString() ?: ""
-                    val title = if (titleIndex != -1) c.getString(titleIndex) ?: "(No title)" else "(No title)"
+                    val title = (if (titleIndex != -1) c.getString(titleIndex) else null)
+                        ?.takeIf { it.isNotBlank() } ?: "(No title)"
                     val desc = if (descIndex != -1) c.getString(descIndex) else null
                     val loc = if (locIndex != -1) c.getString(locIndex) else null
                     val rawBegin = if (beginIndex != -1) c.getLong(beginIndex) else 0L
@@ -402,7 +403,8 @@ internal class CalendarProviderDataSource(
                         continue
                     }
 
-                    val title = if (titleIdx != -1) c.getString(titleIdx) ?: "(No title)" else "(No title)"
+                    val title = (if (titleIdx != -1) c.getString(titleIdx) else null)
+                        ?.takeIf { it.isNotBlank() } ?: "(No title)"
                     val desc = if (descIdx != -1) c.getString(descIdx) else null
                     val loc = if (locIdx != -1) c.getString(locIdx) else null
                     val rawStart = if (startIdx != -1) c.getLong(startIdx) else 0L

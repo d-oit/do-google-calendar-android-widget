@@ -47,6 +47,7 @@ class ReleaseVersionTest {
         val patch = props.getProperty("VERSION_PATCH")?.trim()
         val preRelease = props.getProperty("VERSION_PRERELEASE")?.trim().orEmpty()
         val code = props.getProperty("VERSION_CODE")?.trim()?.toIntOrNull()
+        val githubRepo = props.getProperty("GITHUB_REPOSITORY")?.trim().orEmpty()
 
         val expectedVersionName = if (preRelease.isEmpty()) {
             "$major.$minor.$patch"
@@ -57,6 +58,8 @@ class ReleaseVersionTest {
         assertEquals(expectedVersionName, BuildConfig.VERSION_NAME)
         assertEquals(preRelease, BuildConfig.VERSION_PRERELEASE)
         assertEquals(code, BuildConfig.VERSION_CODE)
+        assertEquals("d-oit/do-google-calendar-android-widget", githubRepo)
+        assertEquals(githubRepo, BuildConfig.GITHUB_REPOSITORY)
     }
 
     @Test

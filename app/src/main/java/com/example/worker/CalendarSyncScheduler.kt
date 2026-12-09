@@ -1,10 +1,12 @@
 package com.example.worker
 
 import android.content.Context
+import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -52,11 +54,14 @@ object CalendarSyncScheduler {
         context: Context,
         forceRefresh: Boolean = true
     ) {
-        val request = OneTimeWorkRequestBuilder<CalendarSyncWorker>()
+        val builder = OneTimeWorkRequestBuilder<CalendarSyncWorker>()
             .setInputData(workDataOf(CalendarSyncWorker.KEY_FORCE_REFRESH to forceRefresh))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10L, TimeUnit.SECONDS)
             .addTag(TAG_CALENDAR_SYNC)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+        val request = builder.build()
 
         val policy = ExistingWorkPolicy.REPLACE
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(

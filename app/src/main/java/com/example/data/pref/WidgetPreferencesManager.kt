@@ -259,21 +259,23 @@ class WidgetPreferencesManager(private val context: Context) {
      * When [debounced] is true (e.g., slider drags), rapid updates are coalesced over 150ms
      * on real devices to prevent broadcast storms.
      */
-    fun notifyWidgetsChanged(debounced: Boolean = false) {
+    fun notifyWidgetsChanged(debounced: Boolean = false, notifyGlance: Boolean = true) {
         incrementWidgetDataRevision()
         if (debounced && !RuntimeEnvironment.isRunningInTestEnvironment) {
             pendingWidgetNotifyJob?.cancel()
             pendingWidgetNotifyJob = widgetUpdateScope.launch {
                 delay(WIDGET_DEBOUNCE_MILLIS)
                 dispatchClassicWidgetBroadcast()
-                dispatchGlanceWidgetUpdate()
+                if (notifyGlance) {
+                    dispatchGlanceWidgetUpdate()
+                }
             }
             return
         }
 
         pendingWidgetNotifyJob?.cancel()
         dispatchClassicWidgetBroadcast()
-        if (!RuntimeEnvironment.isRunningInTestEnvironment) {
+        if (notifyGlance && !RuntimeEnvironment.isRunningInTestEnvironment) {
             widgetUpdateScope.launch {
                 dispatchGlanceWidgetUpdate()
             }

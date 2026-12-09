@@ -80,6 +80,8 @@ import com.example.util.CalendarColorMapper
 import com.example.util.CalendarDateFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class CalendarGlanceWidget : GlanceAppWidget() {
@@ -513,7 +515,7 @@ fun CalendarGlanceWidgetContent(
                     .fillMaxSize()
                     .semantics { testTag = "glance_agenda_list" }
             ) {
-                items(events, itemId = { it.id.hashCode().toLong() }) { event ->
+                items(events, itemId = { stableGlanceItemId(it.id) }) { event ->
                     GlanceAgendaItemRow(
                         event = event,
                         prefs = prefs,
@@ -731,16 +733,21 @@ class RefreshCalendarGlanceAction : ActionCallback {
     }
 }
 
+private fun stableGlanceItemId(eventId: String): Long =
+    eventId.hashCode().toLong() and 0x7FFFFFFFL
+
 object GlanceWidgetUpdater {
+    private val updateMutex = Mutex()
+
     @Volatile
     internal var testUpdateObserver: ((glanceIds: List<GlanceId>, syncTimestampMillis: Long) -> Unit)? = null
 
     suspend fun updateAllGlanceWidgets(
         context: Context,
         syncTimestampMillis: Long? = null
-    ): Int {
+    ): Int = updateMutex.withLock {
         val appContext = context.applicationContext
-        return try {
+        return@withLock try {
             val resolvedSyncMillis = syncTimestampMillis
                 ?: WidgetPreferencesManager.getInstance(appContext).getLastSuccessfulSyncMillis()
             val manager = GlanceAppWidgetManager(appContext)

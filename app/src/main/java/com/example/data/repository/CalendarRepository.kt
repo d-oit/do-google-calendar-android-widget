@@ -243,7 +243,8 @@ class CalendarRepository(
                 } else {
                     eventDao.replaceSyncedEvents(emptyList())
                 }
-                if (forceRefresh) {
+                val hasOfflineEvents = eventDao.getUpcomingEventsSync(getStartOfTodayMillis()).any { it.isOfflineCreated }
+                if (forceRefresh || hasOfflineEvents) {
                     recomputeDayHeaders()
                 }
                 val completedAt = System.currentTimeMillis()
@@ -402,6 +403,7 @@ class CalendarRepository(
                 } else {
                     "evt_${System.currentTimeMillis()}"
                 }
+                val resolvedEndMillis = resolveEventEndMillis(startMillis, endMillis, isAllDay)
                 val newEvent = EventEntity(
                     id = id,
                     calendarId = calName,
@@ -411,7 +413,7 @@ class CalendarRepository(
                     description = description?.trim()?.ifEmpty { null },
                     location = location?.trim()?.ifEmpty { null },
                     startMillis = startMillis,
-                    endMillis = if (endMillis <= startMillis) startMillis + 3600000L else endMillis,
+                    endMillis = resolvedEndMillis,
                     isAllDay = isAllDay,
                     colorHex = colorHex,
                     dayHeader = computeDayHeader(startMillis),
@@ -486,6 +488,7 @@ class CalendarRepository(
                 val calName = _availableCalendars.value.firstOrNull { it.id == resolvedCalId }?.displayName
                     ?: existing.calendarId
 
+                val resolvedEndMillis = resolveEventEndMillis(startMillis, endMillis, isAllDay)
                 val updated = existing.copy(
                     calendarId = calName,
                     sourceCalendarId = resolvedCalId,
@@ -493,7 +496,7 @@ class CalendarRepository(
                     description = description?.trim()?.ifEmpty { null },
                     location = location?.trim()?.ifEmpty { null },
                     startMillis = startMillis,
-                    endMillis = if (endMillis <= startMillis) startMillis + 3600000L else endMillis,
+                    endMillis = resolvedEndMillis,
                     isAllDay = isAllDay,
                     colorHex = colorHex,
                     dayHeader = computeDayHeader(startMillis),
@@ -506,6 +509,14 @@ class CalendarRepository(
                 OperationResult.Success(Unit)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SecurityException) {
+                AppLogger.w(AppLogger.TAG_REPO, "SecurityException updating event id=$eventId", e)
+                OperationResult.Failure(
+                    AppError.PermissionDenied(
+                        permission = Manifest.permission.WRITE_CALENDAR,
+                        message = context.getString(R.string.error_calendar_permission_required)
+                    )
+                )
             } catch (e: Exception) {
                 AppLogger.e(AppLogger.TAG_REPO, "Failed updating event id=$eventId", e)
                 OperationResult.Failure(
@@ -731,6 +742,14 @@ class CalendarRepository(
                     isFirstOfDay = isFirst
                 )
             }
+        }
+
+        private fun resolveEventEndMillis(startMillis: Long, endMillis: Long, isAllDay: Boolean): Long {
+            if (isAllDay) {
+                val minAllDayEnd = getStartOfTodayMillis(startMillis) + DAY_MILLIS
+                return maxOf(endMillis, minAllDayEnd)
+            }
+            return if (endMillis <= startMillis) startMillis + 3_600_000L else endMillis
         }
 
         private fun parseParentEventId(id: String): Long? {

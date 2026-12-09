@@ -5,6 +5,7 @@ import com.example.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -79,12 +80,23 @@ sealed interface UpdateCheckResult {
     data class Error(val message: String) : UpdateCheckResult
 }
 
+class ReleaseFeedNotFoundException(
+    message: String = "No published GitHub Releases found yet"
+) : IllegalStateException(message)
+
 fun interface ReleaseFeedFetcher {
     fun fetchLatestReleaseJson(apiUrl: String): String
 }
 
+private data class ResolvedReleaseCandidate(
+    val semVer: SemVer,
+    val tagName: String,
+    val htmlUrl: String,
+    val body: String
+)
+
 /**
- * On-demand, zero-tracking GitHub Releases update checker.
+ * On-demand, zero-tracking GitHub Releases & Tags update checker.
  * Strictly communicates over HTTPS with api.github.com only when explicitly triggered by the user,
  * validates returned release URLs against https://github.com/<owner>/<repo>/releases, and never
  * downloads or executes code (Google Play compliant).
@@ -104,26 +116,19 @@ class AppUpdateChecker(
         val currentSemVer = SemVer.parse(currentVersionName)
             ?: return@withContext UpdateCheckResult.Error("Invalid installed version format")
 
-        val apiUrl = "https://api.github.com/repos/$slug/releases/latest"
         try {
-            val jsonBody = fetcher.fetchLatestReleaseJson(apiUrl)
-            val json = JSONObject(jsonBody)
-            val tagName = json.optString("tag_name", "").trim()
-            val htmlUrl = json.optString("html_url", "").trim()
-            val body = json.optString("body", "").trim()
+            val candidate = resolveLatestReleaseOrTag(slug)
+                ?: return@withContext UpdateCheckResult.Error("No published GitHub Releases or version tags found yet")
 
-            val latestSemVer = SemVer.parse(tagName)
-                ?: return@withContext UpdateCheckResult.Error("Unrecognized release version tag")
+            val fallbackUrl = "https://github.com/$slug/releases/tag/${candidate.tagName}"
+            val safeReleaseUrl = if (isTrustedReleaseUrl(candidate.htmlUrl, slug)) candidate.htmlUrl else fallbackUrl
 
-            val fallbackUrl = "https://github.com/$slug/releases/tag/$tagName"
-            val safeReleaseUrl = if (isTrustedReleaseUrl(htmlUrl, slug)) htmlUrl else fallbackUrl
-
-            if (latestSemVer > currentSemVer) {
-                AppLogger.i(AppLogger.TAG_UPDATE, "Update available: $latestSemVer (current=$currentSemVer)")
+            if (candidate.semVer > currentSemVer) {
+                AppLogger.i(AppLogger.TAG_UPDATE, "Update available: ${candidate.semVer} (current=$currentSemVer)")
                 UpdateCheckResult.UpdateAvailable(
                     currentVersion = currentSemVer.toString(),
-                    latestVersion = latestSemVer.toString(),
-                    releaseNotes = body.take(800),
+                    latestVersion = candidate.semVer.toString(),
+                    releaseNotes = candidate.body.take(800),
                     releaseUrl = safeReleaseUrl
                 )
             } else {
@@ -133,9 +138,68 @@ class AppUpdateChecker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLogger.w(AppLogger.TAG_UPDATE, "Failed checking GitHub Releases for updates", e)
+            AppLogger.w(AppLogger.TAG_UPDATE, "Failed checking GitHub Releases/Tags for updates", e)
             UpdateCheckResult.Error(e.message?.takeIf { it.isNotBlank() } ?: "Unable to reach GitHub Releases")
         }
+    }
+
+    private fun resolveLatestReleaseOrTag(slug: String): ResolvedReleaseCandidate? {
+        // 1. Prefer the official latest non-draft, non-prerelease GitHub Release
+        val latestUrl = "https://api.github.com/repos/$slug/releases/latest"
+        try {
+            val latestJson = JSONObject(fetcher.fetchLatestReleaseJson(latestUrl))
+            parseReleaseCandidate(latestJson)?.let { return it }
+        } catch (e: ReleaseFeedNotFoundException) {
+            AppLogger.d(AppLogger.TAG_UPDATE, "No /releases/latest entry for $slug; checking releases list & Git tags")
+        }
+
+        // 2. Fallback to /releases (covers pre-releases when no stable release is published yet)
+        val releasesUrl = "https://api.github.com/repos/$slug/releases?per_page=10"
+        val releasesCandidate = try {
+            val arr = JSONArray(fetcher.fetchLatestReleaseJson(releasesUrl))
+            (0 until arr.length())
+                .mapNotNull { idx -> arr.optJSONObject(idx) }
+                .filter { !it.optBoolean("draft", false) }
+                .mapNotNull { parseReleaseCandidate(it) }
+                .maxByOrNull { it.semVer }
+        } catch (e: ReleaseFeedNotFoundException) {
+            null
+        }
+        if (releasesCandidate != null) {
+            return releasesCandidate
+        }
+
+        // 3. Fallback to Git tags (/tags) so version tags (e.g. v0.2.0 / v0.3.0) are read even without a Release object
+        val tagsUrl = "https://api.github.com/repos/$slug/tags?per_page=30"
+        return try {
+            val tagsArr = JSONArray(fetcher.fetchLatestReleaseJson(tagsUrl))
+            (0 until tagsArr.length())
+                .mapNotNull { idx -> tagsArr.optJSONObject(idx) }
+                .mapNotNull { tagObj ->
+                    val tagName = tagObj.optString("name", "").trim()
+                    val parsedSemVer = SemVer.parse(tagName) ?: return@mapNotNull null
+                    ResolvedReleaseCandidate(
+                        semVer = parsedSemVer,
+                        tagName = tagName,
+                        htmlUrl = "https://github.com/$slug/releases/tag/$tagName",
+                        body = ""
+                    )
+                }
+                .maxByOrNull { it.semVer }
+        } catch (e: ReleaseFeedNotFoundException) {
+            null
+        }
+    }
+
+    private fun parseReleaseCandidate(json: JSONObject): ResolvedReleaseCandidate? {
+        val tagName = json.optString("tag_name", "").trim()
+        val parsed = SemVer.parse(tagName) ?: return null
+        return ResolvedReleaseCandidate(
+            semVer = parsed,
+            tagName = tagName,
+            htmlUrl = json.optString("html_url", "").trim(),
+            body = json.optString("body", "").trim()
+        )
     }
 
     companion object {
@@ -181,7 +245,7 @@ class DefaultGitHubReleaseFetcher : ReleaseFeedFetcher {
         return try {
             val statusCode = connection.responseCode
             if (statusCode == HttpURLConnection.HTTP_NOT_FOUND) {
-                throw IllegalStateException("No published GitHub Releases found yet")
+                throw ReleaseFeedNotFoundException("No published GitHub Releases found yet")
             }
             if (statusCode !in 200..299) {
                 throw IllegalStateException("GitHub API responded with HTTP $statusCode")

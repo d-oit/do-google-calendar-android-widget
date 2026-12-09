@@ -176,11 +176,11 @@ jobs:
           echo "is_draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
           echo "Validated release tag ${RELEASE_TAG} (versionCode=${VERSION_CODE}, prerelease=${IS_PRERELEASE}, draft=${IS_DRAFT}, dry_run=${INPUT_DRY_RUN})"
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6
@@ -241,11 +241,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Gradle 9.9.3
         uses: gradle/actions/setup-gradle@v6

@@ -33,9 +33,12 @@ class CalendarSyncWorker(
 
         return try {
             val repository = resolveRepository(applicationContext)
-            when (val syncResult = repository.syncEvents(forceRefresh = forceRefresh)) {
+            when (val syncResult = repository.syncEvents(forceRefresh = forceRefresh, notifyWidgets = false)) {
                 is OperationResult.Success -> {
-                    val syncTimestamp = System.currentTimeMillis()
+                    val prefsManager = WidgetPreferencesManager.getInstance(applicationContext)
+                    val syncTimestamp = prefsManager.getLastSuccessfulSyncMillis()
+                        .takeIf { it > 0L } ?: System.currentTimeMillis()
+                    prefsManager.notifyWidgetsChanged(debounced = false, notifyGlance = false)
                     val glanceCount = GlanceWidgetUpdater.updateAllGlanceWidgets(
                         context = applicationContext,
                         syncTimestampMillis = syncTimestamp

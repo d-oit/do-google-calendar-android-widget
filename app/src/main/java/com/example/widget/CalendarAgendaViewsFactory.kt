@@ -214,7 +214,7 @@ class CalendarAgendaViewsFactory(
     override fun getItemId(position: Int): Long {
         val snapshot = events
         return if (position in snapshot.indices) {
-            snapshot[position].id.hashCode().toLong()
+            snapshot[position].id.hashCode().toLong() and 0x7FFFFFFFL
         } else {
             position.toLong()
         }

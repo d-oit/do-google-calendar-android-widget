@@ -66,9 +66,11 @@ AAPT2=""
 if [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
     while IFS= read -r tools_dir; do
         if [ -d "$tools_dir" ] && [ -x "$tools_dir/apksigner" ] && [ -x "$tools_dir/aapt2" ]; then
-            APKSIGNER="$tools_dir/apksigner"
-            AAPT2="$tools_dir/aapt2"
-            break
+            if "$tools_dir/apksigner" version >/dev/null 2>&1 && "$tools_dir/aapt2" version >/dev/null 2>&1; then
+                APKSIGNER="$tools_dir/apksigner"
+                AAPT2="$tools_dir/aapt2"
+                break
+            fi
         fi
     done < <(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -Vr || true)
 fi

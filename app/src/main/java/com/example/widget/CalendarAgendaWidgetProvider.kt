@@ -23,6 +23,7 @@ import com.example.data.repository.CalendarRepository
 import com.example.util.AppLogger
 import com.example.util.CalendarDateFormatter
 import com.example.util.RuntimeEnvironment
+import com.example.worker.CalendarSyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class CalendarAgendaWidgetProvider : AppWidgetProvider() {
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        AppLogger.d(AppLogger.TAG_WIDGET, "Classic agenda widget enabled; ensuring periodic calendar sync")
+        if (!RuntimeEnvironment.isRunningInTestEnvironment) {
+            CalendarSyncScheduler.schedulePeriodicSync(context.applicationContext)
+        }
+    }
 
     override fun onUpdate(
         context: Context,
@@ -289,9 +298,7 @@ class CalendarAgendaWidgetProvider : AppWidgetProvider() {
                 isWidgetSyncing = false
                 WidgetPreferencesManager.getInstance(context.applicationContext).incrementWidgetDataRevision()
                 refreshWidgetLayouts(context, isSyncing = false, notifyDataChanged = true)
-                if (!RuntimeEnvironment.isRunningInTestEnvironment) {
-                    GlanceWidgetUpdater.updateAllGlanceWidgets(context.applicationContext)
-                }
+                GlanceWidgetUpdater.updateAllGlanceWidgets(context.applicationContext)
             }
         }
 

@@ -93,7 +93,7 @@ internal class CalendarEventWriter(
         endMillis: Long,
         isAllDay: Boolean,
         colorHex: String,
-        calendarId: Long
+        calendarId: Long?
     ): ContentValues {
         val dtStart = if (isAllDay) CalendarDateFormatter.localMillisToUtcAllDay(startMillis) else startMillis
         val dtEnd = if (isAllDay) {
@@ -109,10 +109,13 @@ internal class CalendarEventWriter(
             put(CalendarContract.Events.DTEND, dtEnd)
             put(CalendarContract.Events.TITLE, title)
             put(CalendarContract.Events.DESCRIPTION, description?.trim()?.ifEmpty { null } ?: "Created via d.o.it Agenda Widget")
-            put(CalendarContract.Events.CALENDAR_ID, calendarId)
+            if (calendarId != null && calendarId > 0L) {
+                put(CalendarContract.Events.CALENDAR_ID, calendarId)
+            }
             put(CalendarContract.Events.EVENT_TIMEZONE, if (isAllDay) "UTC" else TimeZone.getDefault().id)
             put(CalendarContract.Events.ALL_DAY, if (isAllDay) 1 else 0)
             put(CalendarContract.Events.EVENT_COLOR, colorInt)
+            putNull(CalendarContract.Events.EVENT_COLOR_KEY)
             if (!location.isNullOrBlank()) {
                 put(CalendarContract.Events.EVENT_LOCATION, location.trim())
             } else {
@@ -166,8 +169,8 @@ internal class CalendarEventWriter(
         isAllDay: Boolean,
         colorHex: String,
         calendarId: Long
-    ) {
-        try {
+    ): Boolean {
+        return try {
             val updateUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, parentEventId)
             val values = buildEventContentValues(
                 title = title,
@@ -177,11 +180,28 @@ internal class CalendarEventWriter(
                 endMillis = endMillis,
                 isAllDay = isAllDay,
                 colorHex = colorHex,
-                calendarId = if (calendarId > 0L) calendarId else 1L
+                calendarId = calendarId.takeIf { it > 0L }
             )
-            context.contentResolver.update(updateUri, values, null, null)
+            var updatedRows = context.contentResolver.update(updateUri, values, null, null)
+            if (updatedRows <= 0) {
+                updatedRows = context.contentResolver.update(
+                    CalendarContract.Events.CONTENT_URI,
+                    values,
+                    "${CalendarContract.Events._ID} = ?",
+                    arrayOf(parentEventId.toString())
+                )
+            }
+            AppLogger.d(
+                AppLogger.TAG_REPO,
+                "Updated parentEventId=$parentEventId in CalendarContract (rows=$updatedRows)"
+            )
+            updatedRows > 0
+        } catch (e: SecurityException) {
+            AppLogger.w(AppLogger.TAG_REPO, "WRITE_CALENDAR denied updating event id=$parentEventId", e)
+            throw e
         } catch (e: Exception) {
             AppLogger.w(AppLogger.TAG_REPO, "Failed updating event id=$parentEventId in CalendarContract", e)
+            false
         }
     }
 

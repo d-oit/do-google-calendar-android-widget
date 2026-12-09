@@ -24,6 +24,7 @@ import com.example.data.pref.WidgetPreferences
 import com.example.data.pref.WidgetPreferencesManager
 import com.example.data.repository.CalendarRepository
 import com.example.data.update.AppUpdateChecker
+import com.example.data.update.ReleaseFeedNotFoundException
 import com.example.data.update.SemVer
 import com.example.data.update.UpdateCheckResult
 import com.example.ui.AgendaFilterCategory
@@ -304,6 +305,71 @@ class HardeningI18nAndUpdateTest {
             fetcher = { throw IllegalStateException("GitHub API responded with HTTP 403") }
         ).checkForUpdates()
         assertTrue(errorResult is UpdateCheckResult.Error)
+
+        // 5. Fallback to Git tags when /releases/latest returns 404 and /releases is empty
+        val tagUpdateResult = AppUpdateChecker(
+            currentVersionName = "0.2.0",
+            repositorySlug = "d-oit/do-google-calendar-android-widget",
+            fetcher = { apiUrl ->
+                when {
+                    apiUrl.endsWith("/releases/latest") -> throw ReleaseFeedNotFoundException()
+                    apiUrl.contains("/releases?") -> "[]"
+                    apiUrl.contains("/tags?") ->
+                        """
+                        [
+                          {"name": "ci-snapshot"},
+                          {"name": "v0.1.0"},
+                          {"name": "v0.3.0"},
+                          {"name": "v0.3.0-rc.1"}
+                        ]
+                        """.trimIndent()
+                    else -> error("Unexpected URL: $apiUrl")
+                }
+            }
+        ).checkForUpdates()
+        assertTrue(tagUpdateResult is UpdateCheckResult.UpdateAvailable)
+        val tagAvail = tagUpdateResult as UpdateCheckResult.UpdateAvailable
+        assertEquals("0.3.0", tagAvail.latestVersion)
+        assertEquals(
+            "https://github.com/d-oit/do-google-calendar-android-widget/releases/tag/v0.3.0",
+            tagAvail.releaseUrl
+        )
+
+        // 6. Matching highest Git tag returns UpToDate
+        val tagUpToDate = AppUpdateChecker(
+            currentVersionName = "0.2.0",
+            repositorySlug = "d-oit/do-google-calendar-android-widget",
+            fetcher = { apiUrl ->
+                when {
+                    apiUrl.endsWith("/releases/latest") -> throw ReleaseFeedNotFoundException()
+                    apiUrl.contains("/releases?") -> "[]"
+                    apiUrl.contains("/tags?") -> """[{"name": "v0.2.0"}, {"name": "v0.1.0"}]"""
+                    else -> error("Unexpected URL: $apiUrl")
+                }
+            }
+        ).checkForUpdates()
+        assertTrue(tagUpToDate is UpdateCheckResult.UpToDate)
+
+        // 7. Pre-release in /releases is selected when /releases/latest returns 404 (ignoring drafts)
+        val preReleaseResult = AppUpdateChecker(
+            currentVersionName = "0.2.0",
+            repositorySlug = "d-oit/do-google-calendar-android-widget",
+            fetcher = { apiUrl ->
+                when {
+                    apiUrl.endsWith("/releases/latest") -> throw ReleaseFeedNotFoundException()
+                    apiUrl.contains("/releases?") ->
+                        """
+                        [
+                          {"tag_name": "v0.4.0", "draft": true, "html_url": "https://github.com/d-oit/do-google-calendar-android-widget/releases/tag/v0.4.0"},
+                          {"tag_name": "v0.3.0-beta.1", "draft": false, "prerelease": true, "html_url": "https://github.com/d-oit/do-google-calendar-android-widget/releases/tag/v0.3.0-beta.1", "body": "Beta test"}
+                        ]
+                        """.trimIndent()
+                    else -> error("Unexpected URL: $apiUrl")
+                }
+            }
+        ).checkForUpdates()
+        assertTrue(preReleaseResult is UpdateCheckResult.UpdateAvailable)
+        assertEquals("0.3.0-beta.1", (preReleaseResult as UpdateCheckResult.UpdateAvailable).latestVersion)
     }
 
     @Test
